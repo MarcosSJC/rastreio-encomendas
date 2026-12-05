@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Rastreio.ico" LogicalName="Rastreio.ico" />
+    <EmbeddedResource Include="Logos/shopee.png" LogicalName="Logo.Shopee.png" />
+    <EmbeddedResource Include="Logos/mercadolivre.png" LogicalName="Logo.MercadoLivre.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -21,6 +21,9 @@ internal sealed class Pacote
   /// <summary>Link da página do pedido (Mercado Livre).</summary>
   public string? Link { get; set; }
 
+  /// <summary>Arquivada pelo usuário: some da lista (a não ser com "Mostrar arquivados").</summary>
+  public bool Arquivado { get; set; }
+
   /// <summary>Marcado quando a compra saiu da lista "em andamento" do Mercado Livre.</summary>
   public bool Finalizado { get; set; }
 

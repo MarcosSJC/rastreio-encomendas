@@ -13,7 +13,21 @@ internal sealed class MainForm : Form
   private readonly Button _atualizar = new ();
   private readonly Button _remover = new ();
   private readonly Label _status = new ();
-  private readonly System.Windows.Forms.Timer _timer = new () { Interval = 60 * 60 * 1000 }; // 1 hora
+  private readonly System.Windows.Forms.Timer _timer = new ();
+  private readonly ComboBox _intervalo = new ();
+  private readonly CheckBox _mostrarArquivados = new ();
+
+  // Colunas da lista de cima
+  private const int ColLoja = 0, ColApelido = 1, ColCodigo = 2, ColStatus = 3, ColAtualizacao = 4, ColCompra = 5, ColTempo = 6;
+
+  /// <summary>Filtro ativo por coluna (valor exato da célula).</summary>
+  private readonly Dictionary<int, string> _filtros = new ();
+  private int _ordemColuna = -1;
+  private bool _ordemCrescente = true;
+
+  /// <summary>Opções de "Atualizar a cada" (minutos).</summary>
+  private static readonly (int Minutos, string Texto)[] Intervalos =
+    { (15, "15 minutos"), (30, "30 minutos"), (60, "1 hora"), (120, "2 horas"), (180, "3 horas"), (360, "6 horas"), (720, "12 horas") };
 
   private readonly NotifyIcon _bandeja = new ();
   private readonly Button _conectarMl = new ();
@@ -38,7 +52,7 @@ internal sealed class MainForm : Form
     Font = new Font ("Segoe UI", 10f);
     ForeColor = Theme.OnSurface;
     AutoScaleMode = AutoScaleMode.None;
-    ClientSize = new Size (Px (1080), Px (680));
+    ClientSize = new Size (Px (1300), Px (680));
     MinimumSize = new Size (Px (700), Px (480));
     StartPosition = FormStartPosition.CenterScreen;
     DoubleBuffered = true;
@@ -52,6 +66,7 @@ internal sealed class MainForm : Form
     Inicializacao.Sincronizar ();
     PreencherLista ();
 
+    _timer.Interval = Math.Max (5, _config.IntervaloMinutos) * 60 * 1000;
     _timer.Tick += async (_, _) => await AtualizarTudoAsync ();
     _timer.Start ();
     Shown += async (_, _) => { _lista.Focus (); await AtualizarTudoAsync (); };
@@ -144,7 +159,7 @@ internal sealed class MainForm : Form
 
   private void AtualizarDicaBandeja ()
   {
-    var aCaminho = _pacotes.Count (p => !p.Entregue);
+    var aCaminho = _pacotes.Count (p => !p.Entregue && !p.Arquivado);
     var texto = _pacotes.Count == 0 ? "Rastreio de Encomendas"
         : aCaminho == 0 ? "Rastreio de Encomendas — tudo entregue"
         : $"Rastreio de Encomendas — {aCaminho} a caminho";
@@ -234,12 +249,13 @@ internal sealed class MainForm : Form
 
     // lista de pacotes
     ConfigurarLista (_lista);
+    _lista.Columns.Add ("Loja", Px (155));
     _lista.Columns.Add ("Apelido", Px (190));
     _lista.Columns.Add ("Código", Px (180));
     _lista.Columns.Add ("Status atual", Px (300));
-    _lista.Columns.Add ("Última atualização", Px (150));
-    _lista.Columns.Add ("Data da compra", Px (130));
-    _lista.Columns.Add ("Tempo decorrido", Px (140));
+    _lista.Columns.Add ("Última atualização", Px (178));
+    _lista.Columns.Add ("Data da compra", Px (155));
+    _lista.Columns.Add ("Tempo decorrido", Px (165));
     _lista.ItemSelectionChanged += (_, e) => { if (e.IsSelected) MostrarHistorico (); };
     _lista.DoubleClick += (_, _) =>
     {
@@ -248,6 +264,15 @@ internal sealed class MainForm : Form
         System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true });
     };
     _lista.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Remover (); };
+    _lista.ColumnClick += (_, e) => MostrarMenuFiltro (e.Column);
+    _lista.MouseUp += (_, e) =>
+    {
+      // Botão direito numa compra: Arquivar / Excluir.
+      if (e.Button != MouseButtons.Right || _lista.HitTest (e.Location).Item is not { } item)
+        return;
+      item.Selected = true;
+      MostrarMenuItem ((Pacote)item.Tag!, e.Location);
+    };
     raiz.Controls.Add (_lista);
 
     _tituloHistorico.Text = "Histórico";
@@ -301,6 +326,44 @@ internal sealed class MainForm : Form
       _config.IniciarMinimizado = _iniciarMinimizado.Checked;
       _config.Salvar ();
     };
+    _mostrarArquivados.Text = "Mostrar arquivados";
+    _mostrarArquivados.AutoSize = true;
+    _mostrarArquivados.BackColor = Color.Transparent;
+    _mostrarArquivados.Cursor = Cursors.Hand;
+    _mostrarArquivados.Margin = new Padding (0, 0, Px (28), 0);
+    Theme.StyleToggle (_mostrarArquivados, Theme.Secondary, Color.Black, Theme.UncheckedBorder, Color.White);
+    _mostrarArquivados.CheckedChanged += (_, _) =>
+    {
+      PreencherLista ();
+      var n = _pacotes.Count (p => p.Arquivado);
+      _status.Text = !_mostrarArquivados.Checked ? "Mostrando as compras em acompanhamento."
+          : n == 0 ? "Nenhuma compra arquivada."
+          : $"Mostrando só as arquivadas ({n}) — botão direito para desarquivar.";
+    };
+    opcoes.Controls.Add (_mostrarArquivados);
+
+    var rotuloIntervalo = new Label
+    {
+      Text = "Atualizar a cada", AutoSize = true, BackColor = Color.Transparent, Margin = new Padding (0, Px (3), Px (6), 0)
+    };
+    _intervalo.DropDownStyle = ComboBoxStyle.DropDownList;
+    _intervalo.Width = Px (120);
+    _intervalo.Margin = new Padding (0);
+    foreach (var (_, texto) in Intervalos)
+      _intervalo.Items.Add (texto);
+    var atual = Array.FindIndex (Intervalos, i => i.Minutos == _config.IntervaloMinutos);
+    _intervalo.SelectedIndex = atual >= 0 ? atual : 2;
+    _intervalo.SelectedIndexChanged += (_, _) =>
+    {
+      _config.IntervaloMinutos = Intervalos[_intervalo.SelectedIndex].Minutos;
+      _config.Salvar ();
+      _timer.Stop ();
+      _timer.Interval = _config.IntervaloMinutos * 60 * 1000;
+      _timer.Start ();
+      _status.Text = $"Vou verificar a cada {TextoIntervalo}.";
+    };
+    opcoes.Controls.Add (rotuloIntervalo);
+    opcoes.Controls.Add (_intervalo);
     raiz.Controls.Add (opcoes);
 
     // rodapé
@@ -337,7 +400,7 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
-    _remover.Text = "Remover";
+    _remover.Text = "Excluir";
     _remover.AutoSize = true;
     _remover.Padding = new Padding (10, 2, 10, 2);
     _remover.Margin = new Padding (0, 0, 8, 0);
@@ -371,7 +434,7 @@ internal sealed class MainForm : Form
     }
   }
 
-  private static void ConfigurarLista (ListView lv)
+  private void ConfigurarLista (ListView lv)
   {
     // Desenho em memória: troca de seleção sem piscar nem travar.
     typeof (ListView).GetProperty ("DoubleBuffered",
@@ -383,7 +446,7 @@ internal sealed class MainForm : Form
     lv.FullRowSelect = true;
     lv.MultiSelect = false;
     lv.HideSelection = false;
-    lv.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+    lv.HeaderStyle = lv == _lista ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
     lv.BorderStyle = BorderStyle.FixedSingle;
     lv.Margin = new Padding (0);
 
@@ -401,6 +464,14 @@ internal sealed class MainForm : Form
       using (var b = new SolidBrush (fundo))
         e.Graphics.FillRectangle (b, e.Bounds);
       var area = new Rectangle (e.Bounds.X + (e.ColumnIndex == 0 ? 4 : 6), e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
+      if (lv == _lista && e.ColumnIndex == ColLoja)
+      {
+        // Selo da loja antes do nome.
+        var lado = Math.Min (e.Bounds.Height - Px (4), Px (24));
+        var selo = new Rectangle (area.X, e.Bounds.Y + (e.Bounds.Height - lado) / 2, lado, lado);
+        Lojas.DesenharSelo (e.Graphics, e.SubItem.Text, selo);
+        area = new Rectangle (selo.Right + Px (7), area.Y, area.Right - selo.Right - Px (7), area.Height);
+      }
       TextRenderer.DrawText (e.Graphics, e.SubItem.Text, lv.Font, area, texto,
           TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
           | TextFormatFlags.SingleLine);
@@ -413,23 +484,37 @@ internal sealed class MainForm : Form
         e.Graphics.DrawLine (linha, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5);
       var fonte = fonteCabecalho ??= new Font (lv.Font, FontStyle.Bold);
       var area = Rectangle.Inflate (e.Bounds, -6, 0);
-      TextRenderer.DrawText (e.Graphics, e.Header?.Text, fonte, area, Theme.OnSurface,
+      var corTexto = Theme.OnSurface;
+      if (lv == _lista)
+      {
+        // Seta de filtro: cinza normalmente, roxa quando há filtro ou ordenação nesta coluna.
+        var ativo = _filtros.ContainsKey (e.ColumnIndex) || _ordemColuna == e.ColumnIndex;
+        if (ativo)
+          corTexto = Theme.Primary;
+        var seta = _filtros.ContainsKey (e.ColumnIndex) ? "▼" : _ordemColuna == e.ColumnIndex ? (_ordemCrescente ? "▲" : "▼") : "▾";
+        var larguraSeta = Px (16);
+        var areaSeta = new Rectangle (e.Bounds.Right - larguraSeta - 4, e.Bounds.Y, larguraSeta, e.Bounds.Height);
+        TextRenderer.DrawText (e.Graphics, seta, lv.Font, areaSeta, ativo ? Theme.Primary : Theme.Muted,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+        area.Width -= larguraSeta;
+      }
+      TextRenderer.DrawText (e.Graphics, e.Header?.Text, fonte, area, corTexto,
           TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     };
   }
 
   private void AjustarColunas ()
   {
-    if (_lista.Columns.Count == 6)
+    if (_lista.Columns.Count == 7)
     {
       // A coluna "Status atual" ocupa o espaço que sobra.
       var resto = _lista.ClientSize.Width;
       for (var c = 0; c < _lista.Columns.Count; c++)
-        if (c != 2)
+        if (c != ColStatus)
           resto -= _lista.Columns[c].Width;
       var largura = Math.Max (Px (100), resto - 2);
-      if (_lista.Columns[2].Width != largura)
-        _lista.Columns[2].Width = largura;
+      if (_lista.Columns[ColStatus].Width != largura)
+        _lista.Columns[ColStatus].Width = largura;
     }
     if (_historico.Columns.Count == 2)
     {
@@ -441,26 +526,57 @@ internal sealed class MainForm : Form
 
   // ---------------------------------------------------------------- dados
 
+  /// <summary>Textos das células de um pacote, na ordem das colunas.</summary>
+  private static string[] Celulas (Pacote p)
+  {
+    var ultimo = p.Eventos.FirstOrDefault ();
+    var texto = p.Erro ?? ultimo?.Descricao ?? "Consultando…";
+    return new[]
+    {
+      p.Transportadora,
+      string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
+      p.Codigo,
+      (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
+      ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
+      p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
+      DiasPassados (p)
+    };
+  }
+
+  /// <summary>Valor usado para ordenar (datas e dias como números, o resto como texto).</summary>
+  private static IComparable ChaveOrdem (Pacote p, int coluna) => coluna switch
+  {
+    ColAtualizacao => p.Eventos.FirstOrDefault ()?.Quando ?? DateTime.MinValue,
+    ColCompra => p.DataCompra ?? DateTime.MinValue,
+    ColTempo => p.DataCompra is { } c ? ((p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today) - c.Date).Days : -1,
+    _ => Celulas (p)[coluna]
+  };
+
+  /// <summary>Pacotes que aparecem na lista (arquivados e filtros), na ordem escolhida.</summary>
+  private List<Pacote> PacotesVisiveis (int ignorarFiltroDaColuna = -1)
+  {
+    // Marcado: só os arquivados. Desmarcado: só os que não estão arquivados.
+    IEnumerable<Pacote> q = _pacotes.Where (p => p.Arquivado == _mostrarArquivados.Checked);
+    foreach (var (col, valor) in _filtros)
+      if (col != ignorarFiltroDaColuna)
+        q = q.Where (p => Celulas (p)[col] == valor);
+    if (_ordemColuna >= 0)
+      q = _ordemCrescente ? q.OrderBy (p => ChaveOrdem (p, _ordemColuna)) : q.OrderByDescending (p => ChaveOrdem (p, _ordemColuna));
+    return q.ToList ();
+  }
+
   private void PreencherLista ()
   {
     var selecionado = (_lista.SelectedItems.Count > 0 ? _lista.SelectedItems[0].Tag as Pacote : null)?.Codigo;
     _lista.BeginUpdate ();
     _lista.Items.Clear ();
-    foreach (var p in _pacotes)
+    foreach (var p in PacotesVisiveis ())
     {
-      var ultimo = p.Eventos.FirstOrDefault ();
-      var texto = p.Erro ?? ultimo?.Descricao ?? "Consultando…";
-      var item = new ListViewItem (new[]
-      {
-        string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
-        p.Codigo,
-        (p.Entregue ? "✅ " : "🚚 ") + texto,
-        ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
-        p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
-        DiasPassados (p)
-      }) { Tag = p };
+      var item = new ListViewItem (Celulas (p)) { Tag = p };
       item.BackColor = _lista.Items.Count % 2 == 0 ? Color.White : Theme.Zebra;
-      if (p.Erro is not null)
+      if (p.Arquivado)
+        item.ForeColor = Theme.Muted;
+      else if (p.Erro is not null)
         item.ForeColor = Theme.Error;
       else if (p.Entregue)
         item.ForeColor = Theme.Delivered;
@@ -478,6 +594,83 @@ internal sealed class MainForm : Form
     AjustarColunas ();
     MostrarHistorico ();
   }
+
+  // ---------------------------------------------------------------- filtros e menus
+
+  /// <summary>Clique no título de uma coluna: ordenar ou filtrar por um valor dela.</summary>
+  private void MostrarMenuFiltro (int coluna)
+  {
+    var menu = new ContextMenuStrip { ShowCheckMargin = true, ShowImageMargin = false };
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar crescente", null, (_, _) => Ordenar (coluna, true))
+      { Checked = _ordemColuna == coluna && _ordemCrescente });
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar decrescente", null, (_, _) => Ordenar (coluna, false))
+      { Checked = _ordemColuna == coluna && !_ordemCrescente });
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add (new ToolStripMenuItem ("Mostrar todos", null, (_, _) => Filtrar (coluna, null))
+      { Checked = !_filtros.ContainsKey (coluna) });
+
+    // Valores que aparecem nesta coluna (considerando os outros filtros).
+    var valores = PacotesVisiveis (coluna).Select (p => Celulas (p)[coluna]).Where (v => v.Length > 0)
+        .Distinct ().OrderBy (v => v).ToList ();
+    foreach (var v in valores.Take (40))
+    {
+      var valor = v;
+      menu.Items.Add (new ToolStripMenuItem (valor.Length > 70 ? valor[..70] + "…" : valor, null, (_, _) => Filtrar (coluna, valor))
+        { Checked = _filtros.TryGetValue (coluna, out var f) && f == valor });
+    }
+    if (_filtros.Count > 0)
+    {
+      menu.Items.Add (new ToolStripSeparator ());
+      menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtros.Clear (); PreencherLista (); _lista.Invalidate (); });
+    }
+    menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+    menu.Show (Cursor.Position);
+  }
+
+  private void Ordenar (int coluna, bool crescente)
+  {
+    _ordemColuna = coluna;
+    _ordemCrescente = crescente;
+    PreencherLista ();
+    _lista.Invalidate ();
+  }
+
+  private void Filtrar (int coluna, string? valor)
+  {
+    if (valor is null)
+      _filtros.Remove (coluna);
+    else
+      _filtros[coluna] = valor;
+    PreencherLista ();
+    _lista.Invalidate ();
+    _status.Text = _filtros.Count == 0 ? "Mostrando todas as compras." : $"Filtro ativo — {_lista.Items.Count} de {_pacotes.Count} compras.";
+  }
+
+  /// <summary>Botão direito numa compra.</summary>
+  private void MostrarMenuItem (Pacote p, Point onde)
+  {
+    var menu = new ContextMenuStrip ();
+    if (p.Link is { } link)
+      menu.Items.Add ("Abrir no Mercado Livre", null,
+          (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true }));
+    menu.Items.Add (p.Arquivado ? "Desarquivar" : "Arquivar", null, (_, _) => Arquivar (p, !p.Arquivado));
+    menu.Items.Add ("Excluir", null, (_, _) => Remover ());
+    menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+    menu.Show (_lista, onde);
+  }
+
+  private void Arquivar (Pacote p, bool arquivar)
+  {
+    p.Arquivado = arquivar;
+    Armazenamento.Salvar (_pacotes);
+    PreencherLista ();
+    _status.Text = arquivar
+        ? $"\"{(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)}\" arquivado — marque \"Mostrar arquivados\" para ver."
+        : "Compra desarquivada.";
+  }
+
+  private string TextoIntervalo =>
+      Array.Find (Intervalos, i => i.Minutos == _config.IntervaloMinutos).Texto ?? $"{_config.IntervaloMinutos} minutos";
 
   /// <summary>Dias da compra até a entrega (ou até hoje, se ainda não chegou).</summary>
   private static string DiasPassados (Pacote p)
@@ -547,7 +740,7 @@ internal sealed class MainForm : Form
     if (_lista.SelectedItems.Count == 0 || _lista.SelectedItems[0].Tag is not Pacote p)
       return;
     var nome = string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
-    if (MessageBox.Show (this, $"Remover \"{nome}\" da lista?", "Rastreio de Encomendas",
+    if (MessageBox.Show (this, $"Excluir \"{nome}\" da lista?", "Rastreio de Encomendas",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
       return;
     _pacotes.Remove (p);
@@ -572,13 +765,13 @@ internal sealed class MainForm : Form
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre).ToList ())
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
       await SincronizarMercadoLivreAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
-    _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada 1 hora";
+    _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
     _atualizar.Enabled = true;
     _atualizando = false;
   }

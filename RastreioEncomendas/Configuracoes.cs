@@ -8,6 +8,9 @@ internal sealed class Configuracoes
 {
   public bool IniciarMinimizado { get; set; }
 
+  /// <summary>De quanto em quanto tempo verificar os pacotes (minutos).</summary>
+  public int IntervaloMinutos { get; set; } = 60;
+
   /// <summary>Compras do Mercado Livre que o usuário removeu da lista (não voltam sozinhas).</summary>
   public List<string> MercadoLivreIgnorados { get; set; } = new ();
 
