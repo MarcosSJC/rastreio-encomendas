@@ -16,6 +16,10 @@ internal sealed class MainForm : Form
   private readonly System.Windows.Forms.Timer _timer = new () { Interval = 60 * 60 * 1000 }; // 1 hora
 
   private readonly NotifyIcon _bandeja = new ();
+  private readonly CheckBox _iniciarComWindows = new ();
+  private readonly CheckBox _iniciarMinimizado = new ();
+  private readonly Configuracoes _config = Configuracoes.Carregar ();
+  private bool _escondidoNoInicio;
   private bool _atualizando;
   private bool _sair;
   private bool _avisouBandeja;
@@ -41,6 +45,8 @@ internal sealed class MainForm : Form
 
     MontarTela ();
     MontarBandeja ();
+    _escondidoNoInicio = _config.IniciarMinimizado;
+    Inicializacao.Sincronizar ();
     PreencherLista ();
 
     _timer.Tick += async (_, _) => await AtualizarTudoAsync ();
@@ -71,6 +77,21 @@ internal sealed class MainForm : Form
     _bandeja.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) MostrarJanela (); };
     _bandeja.BalloonTipClicked += (_, _) => MostrarJanela ();
     _bandeja.Visible = true;
+  }
+
+  protected override void SetVisibleCore (bool value)
+  {
+    // "Iniciar minimizado": na primeira vez a janela não aparece, só o ícone perto do relógio.
+    if (_escondidoNoInicio && value)
+    {
+      _escondidoNoInicio = false;
+      if (!IsHandleCreated)
+        CreateHandle ();
+      base.SetVisibleCore (false);
+      BeginInvoke (async () => await AtualizarTudoAsync ());
+      return;
+    }
+    base.SetVisibleCore (value);
   }
 
   internal void MostrarJanela ()
@@ -143,13 +164,14 @@ internal sealed class MainForm : Form
     var raiz = new TableLayoutPanel
     {
       Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding (18, 14, 18, 14),
-      ColumnCount = 1, RowCount = 6
+      ColumnCount = 1, RowCount = 7
     };
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // título
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // adicionar
     raiz.RowStyles.Add (new RowStyle (SizeType.Percent, 35));   // lista
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // título histórico
     raiz.RowStyles.Add (new RowStyle (SizeType.Percent, 65));   // histórico
+    raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // opções
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // rodapé
     Controls.Add (raiz);
 
@@ -212,6 +234,43 @@ internal sealed class MainForm : Form
     _historico.Columns.Add ("Data", Px (100));
     _historico.Columns.Add ("Status", Px (640));
     raiz.Controls.Add (_historico);
+
+    // opções
+    var opcoes = new FlowLayoutPanel
+    {
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, WrapContents = true,
+      Margin = new Padding (0, 10, 0, 0)
+    };
+    _iniciarComWindows.Text = "Iniciar com o Windows";
+    _iniciarComWindows.Checked = Inicializacao.Ativo;
+    _iniciarMinimizado.Text = "Iniciar minimizado (perto do relógio)";
+    _iniciarMinimizado.Checked = _config.IniciarMinimizado;
+    foreach (var cb in new[] { _iniciarComWindows, _iniciarMinimizado })
+    {
+      cb.AutoSize = true;
+      cb.BackColor = Color.Transparent;
+      cb.Cursor = Cursors.Hand;
+      cb.Margin = new Padding (0, 0, Px (28), 0);
+      Theme.StyleToggle (cb, Theme.Secondary, Color.Black, Theme.UncheckedBorder, Color.White);
+      opcoes.Controls.Add (cb);
+    }
+    _iniciarComWindows.CheckedChanged += (_, _) =>
+    {
+      try
+      {
+        Inicializacao.Ativo = _iniciarComWindows.Checked;
+      }
+      catch (Exception ex)
+      {
+        _status.Text = "Não consegui mudar o início com o Windows: " + ex.Message;
+      }
+    };
+    _iniciarMinimizado.CheckedChanged += (_, _) =>
+    {
+      _config.IniciarMinimizado = _iniciarMinimizado.Checked;
+      _config.Salvar ();
+    };
+    raiz.Controls.Add (opcoes);
 
     // rodapé
     var rodape = new TableLayoutPanel

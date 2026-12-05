@@ -1,0 +1,81 @@
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace RastreioEncomendas;
+
+/// <summary>Preferências do app, em %APPDATA%\RastreioEncomendas\config.json.</summary>
+internal sealed class Configuracoes
+{
+  public bool IniciarMinimizado { get; set; }
+
+  private static readonly string Arquivo = Path.Combine (
+      Environment.GetFolderPath (Environment.SpecialFolder.ApplicationData), "RastreioEncomendas", "config.json");
+
+  public static Configuracoes Carregar ()
+  {
+    try
+    {
+      if (File.Exists (Arquivo))
+        return JsonSerializer.Deserialize<Configuracoes> (File.ReadAllText (Arquivo)) ?? new ();
+    }
+    catch
+    {
+      // ignora arquivo inválido
+    }
+    return new ();
+  }
+
+  public void Salvar ()
+  {
+    try
+    {
+      Directory.CreateDirectory (Path.GetDirectoryName (Arquivo)!);
+      File.WriteAllText (Arquivo, JsonSerializer.Serialize (this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+    catch
+    {
+      // sem permissão de escrita: a opção vale só até fechar o app
+    }
+  }
+}
+
+/// <summary>Entrada "Rastreio de Encomendas" em HKCU\...\Run, apontando para o exe atual.</summary>
+internal static class Inicializacao
+{
+  private const string Chave = @"Software\Microsoft\Windows\CurrentVersion\Run";
+  private const string Nome = "RastreioEncomendas";
+
+  private static string Comando => "\"" + Environment.ProcessPath + "\"";
+
+  public static bool Ativo
+  {
+    get
+    {
+      using var k = Registry.CurrentUser.OpenSubKey (Chave);
+      return k?.GetValue (Nome) is string;
+    }
+    set
+    {
+      using var k = Registry.CurrentUser.CreateSubKey (Chave);
+      if (value)
+        k.SetValue (Nome, Comando);
+      else
+        k.DeleteValue (Nome, false);
+    }
+  }
+
+  /// <summary>Se a opção estiver ligada, garante que a entrada aponta para este exe (caso ele tenha mudado de lugar).</summary>
+  public static void Sincronizar ()
+  {
+    try
+    {
+      using var k = Registry.CurrentUser.OpenSubKey (Chave, true);
+      if (k?.GetValue (Nome) is string atual && !string.Equals (atual, Comando, StringComparison.OrdinalIgnoreCase))
+        k.SetValue (Nome, Comando);
+    }
+    catch
+    {
+      // sem acesso ao registro: deixa como está
+    }
+  }
+}
