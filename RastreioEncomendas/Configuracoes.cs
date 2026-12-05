@@ -8,6 +8,9 @@ internal sealed class Configuracoes
 {
   public bool IniciarMinimizado { get; set; }
 
+  /// <summary>Compras do Mercado Livre que o usuário removeu da lista (não voltam sozinhas).</summary>
+  public List<string> MercadoLivreIgnorados { get; set; } = new ();
+
   private static readonly string Arquivo = Path.Combine (
       Environment.GetFolderPath (Environment.SpecialFolder.ApplicationData), "RastreioEncomendas", "config.json");
 

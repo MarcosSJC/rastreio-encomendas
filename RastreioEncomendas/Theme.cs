@@ -14,6 +14,12 @@ internal static class Theme
   internal static readonly Color Muted = ColorTranslator.FromHtml ("#5F6B7A");
   internal static readonly Color Delivered = ColorTranslator.FromHtml ("#00897B");
   internal static readonly Color Error = ColorTranslator.FromHtml ("#C62828");
+  /// <summary>Fundo das linhas alternadas nas listas (cinza claro).</summary>
+  internal static readonly Color Zebra = ColorTranslator.FromHtml ("#E1E1E1");
+
+  /// <summary>Faixa com os títulos das colunas (cinza um pouco mais escuro que as linhas).</summary>
+  internal static readonly Color Cabecalho = ColorTranslator.FromHtml ("#CDD0D6");
+  internal static readonly Color CabecalhoDivisoria = ColorTranslator.FromHtml ("#AEB2B9");
   internal static readonly Color GradientTop = ColorTranslator.FromHtml ("#FBFDFF");
   internal static readonly Color GradientBottom = ColorTranslator.FromHtml ("#CFDEEF");
 

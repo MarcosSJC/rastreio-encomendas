@@ -15,7 +15,20 @@ internal sealed class Pacote
   public DateTime? ConsultadoEm { get; set; }
   public string? Erro { get; set; }
 
-  public bool Entregue => Eventos.Count > 0 && Eventos[0].Descricao.StartsWith ("Pedido entregue", StringComparison.OrdinalIgnoreCase);
+  /// <summary>Dia da compra (Mercado Livre: página do pedido; Shopee: primeiro evento do rastreio).</summary>
+  public DateTime? DataCompra { get; set; }
+
+  /// <summary>Link da página do pedido (Mercado Livre).</summary>
+  public string? Link { get; set; }
+
+  /// <summary>Marcado quando a compra saiu da lista "em andamento" do Mercado Livre.</summary>
+  public bool Finalizado { get; set; }
+
+  public bool DoMercadoLivre => Transportadora == MercadoLivre.Transportadora;
+
+  public bool Entregue => Finalizado
+                          || (Eventos.Count > 0 && (Eventos[0].Descricao.StartsWith ("Pedido entregue", StringComparison.OrdinalIgnoreCase)
+                                                    || Eventos[0].Descricao.StartsWith ("Entregue", StringComparison.OrdinalIgnoreCase)));
 }
 
 /// <summary>Guarda a lista de pacotes em %APPDATA%\RastreioEncomendas\pacotes.json.</summary>

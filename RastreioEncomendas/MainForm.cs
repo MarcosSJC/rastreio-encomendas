@@ -16,6 +16,9 @@ internal sealed class MainForm : Form
   private readonly System.Windows.Forms.Timer _timer = new () { Interval = 60 * 60 * 1000 }; // 1 hora
 
   private readonly NotifyIcon _bandeja = new ();
+  private readonly Button _conectarMl = new ();
+  private TableLayoutPanel? _raiz;
+  private bool _mlConectado = MercadoLivre.JaConectou;
   private readonly CheckBox _iniciarComWindows = new ();
   private readonly CheckBox _iniciarMinimizado = new ();
   private readonly Configuracoes _config = Configuracoes.Carregar ();
@@ -35,7 +38,7 @@ internal sealed class MainForm : Form
     Font = new Font ("Segoe UI", 10f);
     ForeColor = Theme.OnSurface;
     AutoScaleMode = AutoScaleMode.None;
-    ClientSize = new Size (Px (900), Px (640));
+    ClientSize = new Size (Px (1080), Px (680));
     MinimumSize = new Size (Px (700), Px (480));
     StartPosition = FormStartPosition.CenterScreen;
     DoubleBuffered = true;
@@ -148,7 +151,23 @@ internal sealed class MainForm : Form
     _bandeja.Text = texto.Length > 127 ? texto[..127] : texto;
   }
 
-  protected override void OnPaintBackground (PaintEventArgs e) => Theme.PaintGradient (e.Graphics, ClientRectangle);
+  private Bitmap? _fundo;
+
+  /// <summary>O degradê é desenhado uma vez numa imagem e só copiado (bem mais rápido que redesenhar a cada pintura).</summary>
+  protected override void OnPaintBackground (PaintEventArgs e)
+  {
+    var tam = ClientSize;
+    if (tam.Width <= 0 || tam.Height <= 0)
+      return;
+    if (_fundo is null || _fundo.Size != tam)
+    {
+      _fundo?.Dispose ();
+      _fundo = new Bitmap (tam.Width, tam.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+      using var g = Graphics.FromImage (_fundo);
+      Theme.PaintGradient (g, new Rectangle (Point.Empty, tam));
+    }
+    e.Graphics.DrawImage (_fundo, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
+  }
 
   protected override void OnResize (EventArgs e)
   {
@@ -161,11 +180,12 @@ internal sealed class MainForm : Form
 
   private void MontarTela ()
   {
-    var raiz = new TableLayoutPanel
+    var raiz = _raiz = new TableLayoutPanel
     {
       Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding (18, 14, 18, 14),
       ColumnCount = 1, RowCount = 7
     };
+    raiz.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100)); // tudo ocupa a largura inteira
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // título
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // adicionar
     raiz.RowStyles.Add (new RowStyle (SizeType.Percent, 35));   // lista
@@ -215,15 +235,26 @@ internal sealed class MainForm : Form
     // lista de pacotes
     ConfigurarLista (_lista);
     _lista.Columns.Add ("Apelido", Px (190));
-    _lista.Columns.Add ("Código", Px (150));
-    _lista.Columns.Add ("Último status", Px (380));
-    _lista.Columns.Add ("Quando", Px (100));
-    _lista.SelectedIndexChanged += (_, _) => MostrarHistorico ();
+    _lista.Columns.Add ("Código", Px (180));
+    _lista.Columns.Add ("Status atual", Px (300));
+    _lista.Columns.Add ("Última atualização", Px (150));
+    _lista.Columns.Add ("Data da compra", Px (130));
+    _lista.Columns.Add ("Tempo decorrido", Px (140));
+    _lista.ItemSelectionChanged += (_, e) => { if (e.IsSelected) MostrarHistorico (); };
+    _lista.DoubleClick += (_, _) =>
+    {
+      // Duplo clique num pedido do Mercado Livre abre a página dele no navegador.
+      if (_lista.SelectedItems.Count > 0 && _lista.SelectedItems[0].Tag is Pacote { Link: { } link })
+        System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true });
+    };
     _lista.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Remover (); };
     raiz.Controls.Add (_lista);
 
     _tituloHistorico.Text = "Histórico";
-    _tituloHistorico.AutoSize = true;
+    _tituloHistorico.AutoSize = false;
+    _tituloHistorico.AutoEllipsis = true;
+    _tituloHistorico.Dock = DockStyle.Top;
+    _tituloHistorico.Height = Px (34);
     _tituloHistorico.BackColor = Color.Transparent;
     _tituloHistorico.Font = new Font ("Segoe UI Semibold", 11.5f);
     _tituloHistorico.ForeColor = Theme.PrimaryVariant;
@@ -275,16 +306,37 @@ internal sealed class MainForm : Form
     // rodapé
     var rodape = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 3, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 4, RowCount = 1,
       Margin = new Padding (0, 10, 0, 0)
     };
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     _status.AutoSize = true;
     _status.BackColor = Color.Transparent;
     _status.ForeColor = Theme.Muted;
     _status.Anchor = AnchorStyles.Left;
+    var conectarMl = _conectarMl;
+    conectarMl.AutoSize = true;
+    conectarMl.Padding = new Padding (10, 2, 10, 2);
+    conectarMl.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoMl ();
+    conectarMl.Click += async (_, _) =>
+    {
+      bool conectou;
+      using (var f = new MercadoLivreForm (Icon))
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _mlConectado = true;
+        AtualizarBotaoMl ();
+        await AtualizarTudoAsync ();
+      }
+    };
     _remover.Text = "Remover";
     _remover.AutoSize = true;
     _remover.Padding = new Padding (10, 2, 10, 2);
@@ -298,13 +350,34 @@ internal sealed class MainForm : Form
     Theme.StylePrimaryButton (_atualizar);
     _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
-    rodape.Controls.Add (_remover, 1, 0);
-    rodape.Controls.Add (_atualizar, 2, 0);
+    rodape.Controls.Add (conectarMl, 1, 0);
+    rodape.Controls.Add (_remover, 2, 0);
+    rodape.Controls.Add (_atualizar, 3, 0);
     raiz.Controls.Add (rodape);
+  }
+
+  /// <summary>Botão roxo "Conectar…" quando desconectado; verde-água "Conectado…" quando o login está valendo.</summary>
+  private void AtualizarBotaoMl ()
+  {
+    if (_mlConectado)
+    {
+      _conectarMl.Text = "✔ Conectado ao Mercado Livre";
+      Theme.StyleAccentButton (_conectarMl);
+    }
+    else
+    {
+      _conectarMl.Text = "Conectar Mercado Livre";
+      Theme.StyleOutlineButton (_conectarMl);
+    }
   }
 
   private static void ConfigurarLista (ListView lv)
   {
+    // Desenho em memória: troca de seleção sem piscar nem travar.
+    typeof (ListView).GetProperty ("DoubleBuffered",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+        .SetValue (lv, true);
+    Font? fonteCabecalho = null; // criada no primeiro desenho, já com a fonte final da lista
     lv.Dock = DockStyle.Fill;
     lv.View = View.Details;
     lv.FullRowSelect = true;
@@ -313,17 +386,57 @@ internal sealed class MainForm : Form
     lv.HeaderStyle = ColumnHeaderStyle.Nonclickable;
     lv.BorderStyle = BorderStyle.FixedSingle;
     lv.Margin = new Padding (0);
+
+    // Títulos das colunas num cinza um pouco mais escuro; as linhas continuam com o desenho padrão.
+    lv.OwnerDraw = true;
+    lv.DrawItem += (_, _) => { }; // cada célula é desenhada em DrawSubItem
+    lv.DrawSubItem += (_, e) =>
+    {
+      // Desenho próprio para manter a cor do texto (verde = entregue), o fundo alternado e a seleção azul.
+      if (e.Item is null || e.SubItem is null)
+        return;
+      var selecionado = e.Item.Selected;
+      var fundo = selecionado ? SystemColors.Highlight : e.Item.BackColor;
+      var texto = selecionado ? SystemColors.HighlightText : e.Item.ForeColor;
+      using (var b = new SolidBrush (fundo))
+        e.Graphics.FillRectangle (b, e.Bounds);
+      var area = new Rectangle (e.Bounds.X + (e.ColumnIndex == 0 ? 4 : 6), e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
+      TextRenderer.DrawText (e.Graphics, e.SubItem.Text, lv.Font, area, texto,
+          TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
+          | TextFormatFlags.SingleLine);
+    };
+    lv.DrawColumnHeader += (_, e) =>
+    {
+      using (var fundo = new SolidBrush (Theme.Cabecalho))
+        e.Graphics.FillRectangle (fundo, e.Bounds);
+      using (var linha = new Pen (Theme.CabecalhoDivisoria))
+        e.Graphics.DrawLine (linha, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5);
+      var fonte = fonteCabecalho ??= new Font (lv.Font, FontStyle.Bold);
+      var area = Rectangle.Inflate (e.Bounds, -6, 0);
+      TextRenderer.DrawText (e.Graphics, e.Header?.Text, fonte, area, Theme.OnSurface,
+          TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    };
   }
 
   private void AjustarColunas ()
   {
-    if (_lista.Columns.Count == 4)
+    if (_lista.Columns.Count == 6)
     {
-      var resto = _lista.ClientSize.Width - _lista.Columns[0].Width - _lista.Columns[1].Width - _lista.Columns[3].Width;
-      _lista.Columns[2].Width = Math.Max (Px (150), resto);
+      // A coluna "Status atual" ocupa o espaço que sobra.
+      var resto = _lista.ClientSize.Width;
+      for (var c = 0; c < _lista.Columns.Count; c++)
+        if (c != 2)
+          resto -= _lista.Columns[c].Width;
+      var largura = Math.Max (Px (100), resto - 2);
+      if (_lista.Columns[2].Width != largura)
+        _lista.Columns[2].Width = largura;
     }
     if (_historico.Columns.Count == 2)
-      _historico.Columns[1].Width = Math.Max (Px (200), _historico.ClientSize.Width - _historico.Columns[0].Width);
+    {
+      var largura = Math.Max (Px (200), _historico.ClientSize.Width - _historico.Columns[0].Width);
+      if (_historico.Columns[1].Width != largura)
+        _historico.Columns[1].Width = largura;
+    }
   }
 
   // ---------------------------------------------------------------- dados
@@ -342,8 +455,11 @@ internal sealed class MainForm : Form
         string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
         p.Codigo,
         (p.Entregue ? "✅ " : "🚚 ") + texto,
-        ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm")
+        ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
+        p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
+        DiasPassados (p)
       }) { Tag = p };
+      item.BackColor = _lista.Items.Count % 2 == 0 ? Color.White : Theme.Zebra;
       if (p.Erro is not null)
         item.ForeColor = Theme.Error;
       else if (p.Entregue)
@@ -363,15 +479,32 @@ internal sealed class MainForm : Form
     MostrarHistorico ();
   }
 
+  /// <summary>Dias da compra até a entrega (ou até hoje, se ainda não chegou).</summary>
+  private static string DiasPassados (Pacote p)
+  {
+    if (p.DataCompra is not { } compra)
+      return "";
+    var fim = p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today;
+    var dias = (fim - compra.Date).Days;
+    return dias <= 0 ? "hoje" : dias == 1 ? "1 dia" : $"{dias} dias";
+  }
+
   private void MostrarHistorico ()
   {
+    // Trocar o título e a lista não muda o tamanho de nada: sem recalcular o layout da janela inteira.
+    _raiz?.SuspendLayout ();
     _historico.BeginUpdate ();
     _historico.Items.Clear ();
     if (_lista.SelectedItems.Count > 0 && _lista.SelectedItems[0].Tag is Pacote p)
     {
       _tituloHistorico.Text = $"Histórico — {(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)} ({p.Transportadora})";
-      foreach (var ev in p.Eventos)
-        _historico.Items.Add (new ListViewItem (new[] { ev.Quando.ToString ("dd/MM HH:mm"), ev.Descricao }));
+      var itens = new ListViewItem[p.Eventos.Count];
+      for (var i = 0; i < itens.Length; i++)
+        itens[i] = new ListViewItem (new[] { p.Eventos[i].Quando.ToString ("dd/MM HH:mm"), p.Eventos[i].Descricao })
+        {
+          BackColor = i % 2 == 0 ? Color.White : Theme.Zebra
+        };
+      _historico.Items.AddRange (itens);
     }
     else
     {
@@ -379,7 +512,10 @@ internal sealed class MainForm : Form
     }
     _historico.EndUpdate ();
     AjustarColunas ();
+    _raiz?.ResumeLayout (false);
   }
+
+
 
   private async Task AdicionarAsync ()
   {
@@ -415,23 +551,31 @@ internal sealed class MainForm : Form
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
       return;
     _pacotes.Remove (p);
+    if (p.DoMercadoLivre && !_config.MercadoLivreIgnorados.Contains (p.Codigo))
+    {
+      _config.MercadoLivreIgnorados.Add (p.Codigo);
+      _config.Salvar ();
+    }
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
   }
 
   private async Task AtualizarTudoAsync ()
   {
-    if (_atualizando || _pacotes.Count == 0)
+    if (_atualizando)
+      return;
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou)
     {
-      if (_pacotes.Count == 0)
-        _status.Text = "Cole um código da Shopee acima para começar.";
+      _status.Text = "Cole um código da Shopee acima ou conecte o Mercado Livre para começar.";
       return;
     }
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
-    foreach (var p in _pacotes.ToList ())
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre).ToList ())
       await ConsultarAsync (p);
+    if (MercadoLivre.JaConectou)
+      await SincronizarMercadoLivreAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
     _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada 1 hora";
@@ -439,11 +583,84 @@ internal sealed class MainForm : Form
     _atualizando = false;
   }
 
+  /// <summary>Traz as compras em andamento do Mercado Livre para a lista e anota mudanças de status.</summary>
+  private async Task SincronizarMercadoLivreAsync ()
+  {
+    List<CompraMl>? compras;
+    string? erro = null;
+    try
+    {
+      compras = await MercadoLivre.LerComprasAsync (Handle);
+      if (compras is null)
+        erro = "Login do Mercado Livre expirou — clique em Conectar Mercado Livre.";
+      _mlConectado = compras is not null;
+      AtualizarBotaoMl ();
+    }
+    catch (Exception ex)
+    {
+      compras = null;
+      erro = ex is HttpRequestException ? "Sem conexão com o Mercado Livre — tento de novo depois." : ex.Message;
+    }
+
+    var doMl = _pacotes.Where (p => p.DoMercadoLivre).ToList ();
+    if (compras is null)
+    {
+      foreach (var p in doMl.Where (p => !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+
+    var agora = DateTime.Now;
+    foreach (var c in compras)
+    {
+      var codigo = "ML " + c.Id;
+      if (_config.MercadoLivreIgnorados.Contains (codigo))
+        continue;
+      var p = doMl.FirstOrDefault (x => x.Codigo == codigo);
+      if (p is null)
+      {
+        p = new Pacote { Codigo = codigo, Apelido = c.Titulo, Transportadora = MercadoLivre.Transportadora };
+        _pacotes.Insert (0, p);
+        doMl.Add (p);
+      }
+      var texto = string.Join (" — ", new[] { c.Status, c.Previsao }.Where (t => t.Length > 0));
+      if (texto.Length > 0 && (p.Eventos.Count == 0 || p.Eventos[0].Descricao != texto))
+        p.Eventos.Insert (0, new Evento (agora, texto));
+      p.Link = c.Link ?? p.Link;
+      p.Finalizado = false;
+      p.Erro = null;
+      p.ConsultadoEm = agora;
+    }
+
+    // Data da compra: lida uma vez na página do pedido.
+    foreach (var p in doMl.Where (p => p.DataCompra is null && p.Link is not null && !p.Finalizado))
+    {
+      try
+      {
+        p.DataCompra = MercadoLivre.LerDataCompra (await MercadoLivre.TextoDaPaginaAsync (Handle, p.Link!));
+      }
+      catch
+      {
+        // tenta de novo na próxima atualização
+      }
+    }
+
+    // Compras que saíram da lista "em andamento" foram concluídas (entregues, canceladas ou devolvidas).
+    var ativos = compras.Select (c => "ML " + c.Id).ToHashSet ();
+    foreach (var p in doMl.Where (p => !p.Finalizado && !ativos.Contains (p.Codigo)))
+    {
+      p.Finalizado = true;
+      p.Erro = null;
+      p.Eventos.Insert (0, new Evento (agora, "Entregue / concluída no Mercado Livre"));
+    }
+  }
+
   private static async Task ConsultarAsync (Pacote p)
   {
     try
     {
       p.Eventos = await Shopee.ConsultarAsync (p.Codigo);
+      p.DataCompra ??= p.Eventos[^1].Quando.Date; // primeiro evento = pedido criado
       p.Erro = null;
     }
     catch (HttpRequestException)
