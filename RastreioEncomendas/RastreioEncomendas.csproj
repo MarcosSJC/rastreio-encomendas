@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RastreioEncomendas</RootNamespace>
+    <AssemblyName>RastreioEncomendas</AssemblyName>
+    <Product>Rastreio de Encomendas</Product>
+    <Title>Rastreio de Encomendas</Title>
+    <AssemblyTitle>Rastreio de Encomendas</AssemblyTitle>
+    <ApplicationIcon>Rastreio.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>pt</SatelliteResourceLanguages>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Rastreio.ico" LogicalName="Rastreio.ico" />
+  </ItemGroup>
+
+</Project>
