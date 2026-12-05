@@ -15,7 +15,10 @@ internal sealed class MainForm : Form
   private readonly Label _status = new ();
   private readonly System.Windows.Forms.Timer _timer = new () { Interval = 60 * 60 * 1000 }; // 1 hora
 
+  private readonly NotifyIcon _bandeja = new ();
   private bool _atualizando;
+  private bool _sair;
+  private bool _avisouBandeja;
 
   /// <summary>Converte pixels de 100% de escala para a escala atual da tela.</summary>
   private int Px (int v) => (int)Math.Round (v * DeviceDpi / 96.0);
@@ -37,6 +40,7 @@ internal sealed class MainForm : Form
         Icon = new Icon (s);
 
     MontarTela ();
+    MontarBandeja ();
     PreencherLista ();
 
     _timer.Tick += async (_, _) => await AtualizarTudoAsync ();
@@ -48,6 +52,79 @@ internal sealed class MainForm : Form
   {
     base.OnHandleCreated (e);
     Theme.ApplyTitleBar (this);
+  }
+
+  // ---------------------------------------------------------------- bandeja (perto do relógio)
+
+  private void MontarBandeja ()
+  {
+    var menu = new ContextMenuStrip ();
+    var abrir = menu.Items.Add ("Abrir", null, (_, _) => MostrarJanela ());
+    abrir.Font = new Font (menu.Font, FontStyle.Bold);
+    menu.Items.Add ("Atualizar agora", null, async (_, _) => await AtualizarTudoAsync ());
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add ("Sair", null, (_, _) => Sair ());
+
+    _bandeja.Icon = Icon;
+    _bandeja.Text = "Rastreio de Encomendas";
+    _bandeja.ContextMenuStrip = menu;
+    _bandeja.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) MostrarJanela (); };
+    _bandeja.BalloonTipClicked += (_, _) => MostrarJanela ();
+    _bandeja.Visible = true;
+  }
+
+  internal void MostrarJanela ()
+  {
+    Show ();
+    if (WindowState == FormWindowState.Minimized)
+      WindowState = FormWindowState.Normal;
+    Activate ();
+    BringToFront ();
+  }
+
+  private void Sair ()
+  {
+    _sair = true;
+    Close ();
+  }
+
+  protected override void OnFormClosing (FormClosingEventArgs e)
+  {
+    // O X da janela só esconde: o app continua perto do relógio verificando os pacotes.
+    if (!_sair && e.CloseReason == CloseReason.UserClosing)
+    {
+      e.Cancel = true;
+      Hide ();
+      if (!_avisouBandeja)
+      {
+        _avisouBandeja = true;
+        _bandeja.ShowBalloonTip (4000, "Rastreio de Encomendas",
+            "Continuo aqui perto do relógio, de olho nos seus pacotes. Para fechar de vez, clique com o botão direito em mim e escolha Sair.",
+            ToolTipIcon.Info);
+      }
+      return;
+    }
+    _bandeja.Visible = false;
+    base.OnFormClosing (e);
+  }
+
+  protected override void WndProc (ref Message m)
+  {
+    if (m.Msg == Program.MensagemMostrar && Program.MensagemMostrar != 0)
+    {
+      MostrarJanela ();
+      return;
+    }
+    base.WndProc (ref m);
+  }
+
+  private void AtualizarDicaBandeja ()
+  {
+    var aCaminho = _pacotes.Count (p => !p.Entregue);
+    var texto = _pacotes.Count == 0 ? "Rastreio de Encomendas"
+        : aCaminho == 0 ? "Rastreio de Encomendas — tudo entregue"
+        : $"Rastreio de Encomendas — {aCaminho} a caminho";
+    _bandeja.Text = texto.Length > 127 ? texto[..127] : texto;
   }
 
   protected override void OnPaintBackground (PaintEventArgs e) => Theme.PaintGradient (e.Graphics, ClientRectangle);
@@ -215,6 +292,7 @@ internal sealed class MainForm : Form
       _lista.Items.Add (item);
     }
     _lista.EndUpdate ();
+    AtualizarDicaBandeja ();
     var alvo = _lista.Items.Cast<ListViewItem> ().FirstOrDefault (i => ((Pacote)i.Tag!).Codigo == selecionado)
                ?? (_lista.Items.Count > 0 ? _lista.Items[0] : null);
     if (alvo is not null)
