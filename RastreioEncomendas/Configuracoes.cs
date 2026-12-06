@@ -41,6 +41,9 @@ internal sealed class Configuracoes
   /// <summary>Encomendas da portaria já avisadas perto do relógio.</summary>
   public List<string> PortariaAvisados { get; set; } = new ();
 
+  /// <summary>Avisos até este momento já foram vistos no histórico (os depois disso contam como novos).</summary>
+  public DateTime AvisosVistosAte { get; set; }
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 

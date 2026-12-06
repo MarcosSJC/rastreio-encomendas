@@ -42,6 +42,14 @@ internal sealed class MainForm : Form
   private readonly Button _botaoPortaria = new ();
   private readonly Label _titulo = new ();
   private readonly ListaView _portaria = new ();
+  // histórico dos avisos perto do relógio
+  private readonly Button _botaoAvisos = new ();
+  private readonly ListaView _avisosLista = new ();
+  private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
+  private bool _vendoAvisos;
+  private readonly Dictionary<int, string> _filtrosAvisos = new ();
+  private int _ordemAvisos = -1;
+  private bool _ordemAvisosCrescente = true;
   private List<EncomendaPortaria> _encomendasPortaria = Cpro.Carregar ();
   private bool _vendoPortaria;
   private readonly Dictionary<int, string> _filtrosPortaria = new ();
@@ -351,10 +359,11 @@ internal sealed class MainForm : Form
     // título + botão que troca para a portaria do condomínio
     var topo = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 2, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 3, RowCount = 1,
       Margin = new Padding (0, 0, 0, 8)
     };
     topo.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     _titulo.Text = "📦  Minhas encomendas";
     _titulo.AutoSize = true;
@@ -368,10 +377,27 @@ internal sealed class MainForm : Form
     _botaoPortaria.Font = new Font ("Segoe UI Semibold", 10f);
     _botaoPortaria.Margin = new Padding (0);
     _botaoPortaria.Anchor = AnchorStyles.Right;
-    _botaoPortaria.Click += async (_, _) => await ClicarPortariaAsync ();
+    _botaoPortaria.Click += async (_, _) =>
+    {
+      // Vendo os avisos: o botão da portaria leva para a portaria (ou de volta, se já estava nela).
+      if (_vendoAvisos && _config.CproConectado)
+      {
+        MostrarPortaria (true);
+        return;
+      }
+      await ClicarPortariaAsync ();
+    };
     AtualizarBotaoPortaria ();
     topo.Controls.Add (_titulo, 0, 0);
-    topo.Controls.Add (_botaoPortaria, 1, 0);
+    topo.Controls.Add (_botaoPortaria, 2, 0);
+    _botaoAvisos.AutoSize = true;
+    _botaoAvisos.Padding = new Padding (12, 2, 12, 2);
+    _botaoAvisos.Font = new Font ("Segoe UI Semibold", 10f);
+    _botaoAvisos.Margin = new Padding (0, 0, 8, 0);
+    _botaoAvisos.Anchor = AnchorStyles.Right;
+    _botaoAvisos.Click += (_, _) => MostrarAvisos (!_vendoAvisos);
+    AtualizarBotaoAvisos ();
+    topo.Controls.Add (_botaoAvisos, 1, 0);
     raiz.Controls.Add (topo);
 
     // linha "adicionar"
@@ -491,6 +517,39 @@ internal sealed class MainForm : Form
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
       menu.Show (_portaria, e.Location);
     };
+    ConfigurarLista (_avisosLista);
+    _avisosLista.Columns.Add ("Quando", Px (165));
+    _avisosLista.Columns.Add ("Aviso", Px (380));
+    _avisosLista.Columns.Add ("Detalhe", Px (500));
+    _avisosLista.Visible = false;
+    _avisosLista.ColumnClick += (_, e) =>
+    {
+      _ordemAvisosCrescente = _ordemAvisos != e.Column || !_ordemAvisosCrescente;
+      _ordemAvisos = e.Column;
+      PreencherAvisos ();
+      _avisosLista.Invalidate ();
+    };
+    _avisosLista.TituloCliqueDireito += MostrarMenuFiltroAvisos;
+    _avisosLista.DivisoriaDuploClique += c => CaberTexto (_avisosLista, c);
+    _avisosLista.ColumnWidthChanged += (_, _) => ColunaArrastada (_avisosLista);
+    _avisosLista.AllowColumnReorder = true;
+    _avisosLista.ColumnReordered += (_, _) => _salvarColunas.Start ();
+    _avisosLista.ClientSizeChanged += (_, _) => AjustarColunas ();
+    _avisosLista.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) ExcluirAvisos (); };
+    _avisosLista.MouseUp += (_, e) =>
+    {
+      // Botão direito num aviso: Excluir (vários de uma vez, se estiverem selecionados).
+      if (e.Button != MouseButtons.Right || _avisosLista.HitTest (e.Location).Item is not { } item)
+        return;
+      SelecionarParaMenu (_avisosLista, item);
+      var qtd = _avisosLista.SelectedItems.Count;
+      var menu = new MenuGrande ();
+      menu.Items.Add ("Excluir" + (qtd > 1 ? $" ({qtd})" : ""), null, (_, _) => ExcluirAvisos ());
+      menu.Items.Add (new ToolStripSeparator ());
+      menu.Items.Add ("Excluir todos os avisos", null, (_, _) => ExcluirAvisos (todos: true));
+      menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+      menu.Show (_avisosLista, e.Location);
+    };
     raiz.Controls.Add (_lista);
     // A portaria fica por cima da área da lista + histórico (fora do layout): trocar de tela é só
     // mostrar/esconder, sem recalcular a janela.
@@ -498,6 +557,10 @@ internal sealed class MainForm : Form
     Controls.Add (_portaria);
     _portaria.BringToFront ();
     _ = _portaria.Handle; // já criada: a primeira troca também é rápida
+    _avisosLista.Dock = DockStyle.None;
+    Controls.Add (_avisosLista);
+    _avisosLista.BringToFront ();
+    _ = _avisosLista.Handle;
     raiz.Layout += (_, _) => PosicionarPortaria ();
 
     _tituloHistorico.Text = "Histórico";
@@ -773,7 +836,7 @@ internal sealed class MainForm : Form
     lv.View = View.Details;
     lv.FullRowSelect = true;
     // Lista de compras e portaria: Ctrl+clique / Shift+clique / Ctrl+setas selecionam várias.
-    lv.MultiSelect = lv == _lista || lv == _portaria;
+    lv.MultiSelect = (lv == _lista || lv == _portaria || lv == _avisosLista);
     if (lv.MultiSelect)
       lv.KeyDown += (_, e) =>
       {
@@ -801,7 +864,7 @@ internal sealed class MainForm : Form
         lv.Items[fim].EnsureVisible ();
       };
     lv.HideSelection = false;
-    lv.HeaderStyle = lv == _lista || lv == _portaria ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
+    lv.HeaderStyle = (lv == _lista || lv == _portaria || lv == _avisosLista) ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
     lv.BorderStyle = BorderStyle.FixedSingle;
     lv.Margin = new Padding (0);
 
@@ -840,11 +903,13 @@ internal sealed class MainForm : Form
       var fonte = fonteCabecalho ??= new Font (lv.Font, FontStyle.Bold);
       var area = Rectangle.Inflate (e.Bounds, -6, 0);
       var corTexto = Theme.OnSurface;
-      if (lv == _lista || lv == _portaria)
+      if ((lv == _lista || lv == _portaria || lv == _avisosLista))
       {
         var (filtros, ordemColuna, crescente) = lv == _lista
             ? (_filtros, _ordemColuna, _ordemCrescente)
-            : (_filtrosPortaria, _ordemPortaria, _ordemPortariaCrescente);
+            : lv == _portaria
+                ? (_filtrosPortaria, _ordemPortaria, _ordemPortariaCrescente)
+                : (_filtrosAvisos, _ordemAvisos, _ordemAvisosCrescente);
         // Seta de filtro: cinza normalmente, roxa quando há filtro ou ordenação nesta coluna.
         var ativo = filtros.ContainsKey (e.ColumnIndex) || ordemColuna == e.ColumnIndex;
         if (ativo)
@@ -882,7 +947,7 @@ internal sealed class MainForm : Form
     using var negrito = new Font (lv.Font, FontStyle.Bold);
     var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
     var titulo = TextRenderer.MeasureText (lv.Columns[coluna].Text, negrito, Size.Empty, flags).Width
-                 + (lv == _lista || lv == _portaria ? Px (16) + 4 : 0) + 12;
+                 + ((lv == _lista || lv == _portaria || lv == _avisosLista) ? Px (16) + 4 : 0) + 12;
     var maior = titulo;
     foreach (ListViewItem item in lv.Items)
     {
@@ -914,11 +979,12 @@ internal sealed class MainForm : Form
     _salvarColunas.Start ();
   }
 
-  private string NomeLista (ListView lv) => lv == _lista ? "lista" : lv == _portaria ? "portaria" : "historico";
+  private string NomeLista (ListView lv) =>
+      lv == _lista ? "lista" : lv == _portaria ? "portaria" : lv == _avisosLista ? "avisos" : "historico";
 
   private void SalvarColunas ()
   {
-    foreach (var lv in new ListView[] { _lista, _historico, _portaria })
+    foreach (var lv in new ListView[] { _lista, _historico, _portaria, _avisosLista })
     {
       var nome = NomeLista (lv);
       if (_colunasManuais.Contains (lv))
@@ -937,7 +1003,7 @@ internal sealed class MainForm : Form
   /// <summary>Volta larguras e ordem que ele guardou da última vez.</summary>
   private void RestaurarColunas ()
   {
-    foreach (var lv in new ListView[] { _lista, _historico, _portaria })
+    foreach (var lv in new ListView[] { _lista, _historico, _portaria, _avisosLista })
     {
       _largurasPadrao[lv] = lv.Columns.Cast<ColumnHeader> ().Select (c => c.Width).ToArray ();
       var nome = NomeLista (lv);
@@ -1007,6 +1073,12 @@ internal sealed class MainForm : Form
       var largura = Math.Max (Px (200), resto - Px (4));
       if (_portaria.Columns[1].Width != largura)
         _portaria.Columns[1].Width = largura;
+    }
+    if (_avisosLista.Columns.Count == 3 && !_colunasManuais.Contains (_avisosLista) && _avisosLista.ClientSize.Width > 0)
+    {
+      var largura = Math.Max (Px (200), _avisosLista.ClientSize.Width - _avisosLista.Columns[0].Width - _avisosLista.Columns[1].Width - Px (4));
+      if (_avisosLista.Columns[2].Width != largura)
+        _avisosLista.Columns[2].Width = largura;
     }
     if (_historico.Columns.Count == 2 && !_colunasManuais.Contains (_historico))
     {
@@ -1388,6 +1460,15 @@ internal sealed class MainForm : Form
     if (texto.Length > 250)
       texto = texto[..247] + "…";
     _avisos.Enqueue ((titulo, texto));
+    _avisosSalvos.Add (new AvisoSalvo (DateTime.Now, titulo, texto));
+    Avisos.Salvar (_avisosSalvos);
+    if (_vendoAvisos)
+    {
+      _config.AvisosVistosAte = DateTime.Now;
+      _config.Salvar ();
+      PreencherAvisos ();
+    }
+    AtualizarBotaoAvisos ();
     if (!_proximoAviso.Enabled)
     {
       MostrarProximoAviso ();
@@ -1516,6 +1597,8 @@ internal sealed class MainForm : Form
   /// <summary>Troca a área da lista entre "Minhas encomendas" e a portaria do condomínio.</summary>
   private void MostrarPortaria (bool portaria)
   {
+    if (portaria && _vendoAvisos)
+      FecharAvisos ();
     _vendoPortaria = portaria;
     if (portaria)
     {
@@ -1526,6 +1609,153 @@ internal sealed class MainForm : Form
     _titulo.Text = portaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
     AtualizarBotaoPortaria ();
     (portaria ? (Control)_portaria : _lista).Focus ();
+  }
+
+  // ---------------------------------------------------------------- histórico de avisos
+
+  private void MostrarAvisos (bool mostrar)
+  {
+    if (!mostrar)
+    {
+      FecharAvisos ();
+      _titulo.Text = _vendoPortaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
+      (_vendoPortaria ? (Control)_portaria : _lista).Focus ();
+      return;
+    }
+    _vendoAvisos = true;
+    PreencherAvisos ();
+    PosicionarPortaria ();
+    _avisosLista.Visible = true;
+    _avisosLista.BringToFront ();
+    _titulo.Text = "🔔  Histórico de avisos";
+    // Abriu o histórico: tudo que estava nele conta como visto.
+    _config.AvisosVistosAte = DateTime.Now;
+    _config.Salvar ();
+    AtualizarBotaoAvisos ();
+    AtualizarBotaoPortaria ();
+    _avisosLista.Focus ();
+  }
+
+  private void FecharAvisos ()
+  {
+    _vendoAvisos = false;
+    _avisosLista.Visible = false;
+    AtualizarBotaoAvisos ();
+    AtualizarBotaoPortaria ();
+  }
+
+  private void AtualizarBotaoAvisos ()
+  {
+    if (_vendoAvisos)
+    {
+      _botaoAvisos.Text = _vendoPortaria ? "📬  Voltar à portaria" : "📦  Minhas encomendas";
+      Theme.StyleOutlineButton (_botaoAvisos);
+      return;
+    }
+    var novos = _avisosSalvos.Count (a => a.Quando > _config.AvisosVistosAte);
+    _botaoAvisos.Text = novos > 0 ? $"🔔  Avisos — {novos} novo{(novos == 1 ? "" : "s")}" : "🔔  Avisos";
+    if (novos > 0)
+      Theme.StylePrimaryButton (_botaoAvisos);
+    else
+      Theme.StyleOutlineButton (_botaoAvisos);
+  }
+
+  private static string[] CelulasAviso (AvisoSalvo a) =>
+      new[] { a.Quando.ToString ("dd/MM/yyyy HH:mm"), a.Titulo, a.Texto.Replace (Environment.NewLine, " · ") };
+
+  private List<AvisoSalvo> AvisosVisiveis (int ignorarFiltroDaColuna = -1)
+  {
+    IEnumerable<AvisoSalvo> q = _avisosSalvos;
+    foreach (var (col, valor) in _filtrosAvisos)
+      if (col != ignorarFiltroDaColuna)
+        q = q.Where (a => CelulasAviso (a)[col] == valor);
+    if (_ordemAvisos < 0)
+      return q.OrderByDescending (a => a.Quando).ToList ();
+    IComparable Chave (AvisoSalvo a) => _ordemAvisos == 0 ? a.Quando : CelulasAviso (a)[_ordemAvisos];
+    return (_ordemAvisosCrescente ? q.OrderBy (Chave) : q.OrderByDescending (Chave)).ToList ();
+  }
+
+  private void PreencherAvisos ()
+  {
+    _avisosLista.BeginUpdate ();
+    _avisosLista.Items.Clear ();
+    foreach (var a in AvisosVisiveis ())
+      _avisosLista.Items.Add (new ListViewItem (CelulasAviso (a))
+      {
+        Tag = a,
+        BackColor = _avisosLista.Items.Count % 2 == 0 ? Color.White : Theme.Zebra,
+        ForeColor = a.Titulo.StartsWith ("✅") ? Theme.Delivered : Theme.Primary
+      });
+    _avisosLista.EndUpdate ();
+    if (_avisosLista.Items.Count > 0)
+      _avisosLista.Items[0].Focused = true;
+    AjustarColunas ();
+    _status.Text = _avisosSalvos.Count == 0 ? "Nenhum aviso ainda — eles aparecem aqui assim que chegarem."
+        : _filtrosAvisos.Count > 0 ? $"Filtro ativo — {_avisosLista.Items.Count} de {_avisosSalvos.Count} avisos."
+        : $"{_avisosSalvos.Count} aviso{(_avisosSalvos.Count == 1 ? "" : "s")} guardado{(_avisosSalvos.Count == 1 ? "" : "s")}.";
+  }
+
+  private void ExcluirAvisos (bool todos = false)
+  {
+    var alvo = todos ? _avisosSalvos.ToList ()
+        : _avisosLista.SelectedItems.Cast<ListViewItem> ().Select (i => i.Tag).OfType<AvisoSalvo> ().ToList ();
+    if (alvo.Count == 0)
+      return;
+    var texto = todos ? $"Excluir todos os {alvo.Count} avisos do histórico?"
+        : alvo.Count == 1 ? $"Excluir o aviso \"{alvo[0].Titulo}\" do histórico?" : $"Excluir {alvo.Count} avisos do histórico?";
+    if (MessageBox.Show (this, texto, "Rastreio de Encomendas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+      return;
+    foreach (var a in alvo)
+      _avisosSalvos.Remove (a);
+    Avisos.Salvar (_avisosSalvos);
+    PreencherAvisos ();
+    AtualizarBotaoAvisos ();
+  }
+
+  /// <summary>Botão direito no título de uma coluna dos avisos: ordenar ou filtrar.</summary>
+  private void MostrarMenuFiltroAvisos (int coluna)
+  {
+    void Ordenar (bool crescente)
+    {
+      _ordemAvisos = coluna;
+      _ordemAvisosCrescente = crescente;
+      PreencherAvisos ();
+      _avisosLista.Invalidate ();
+    }
+    void Filtrar (string? valor)
+    {
+      if (valor is null)
+        _filtrosAvisos.Remove (coluna);
+      else
+        _filtrosAvisos[coluna] = valor;
+      PreencherAvisos ();
+      _avisosLista.Invalidate ();
+    }
+    var menu = new MenuGrande { ShowCheckMargin = true, ShowImageMargin = false };
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar crescente", null, (_, _) => Ordenar (true))
+      { Checked = _ordemAvisos == coluna && _ordemAvisosCrescente });
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar decrescente", null, (_, _) => Ordenar (false))
+      { Checked = _ordemAvisos == coluna && !_ordemAvisosCrescente });
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add (new ToolStripMenuItem ("Mostrar todos", null, (_, _) => Filtrar (null))
+      { Checked = !_filtrosAvisos.ContainsKey (coluna) });
+    var valores = AvisosVisiveis (coluna).Select (a => CelulasAviso (a)[coluna])
+        .Where (v => v.Length > 0).Distinct ().OrderBy (v => v).ToList ();
+    foreach (var v in valores.Take (40))
+    {
+      var valor = v;
+      menu.Items.Add (new ToolStripMenuItem (valor.Length > 70 ? valor[..70] + "…" : valor, null, (_, _) => Filtrar (valor))
+        { Checked = _filtrosAvisos.TryGetValue (coluna, out var f) && f == valor });
+    }
+    if (_filtrosAvisos.Count > 0)
+    {
+      menu.Items.Add (new ToolStripSeparator ());
+      menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtrosAvisos.Clear (); PreencherAvisos (); _avisosLista.Invalidate (); });
+    }
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => ColunasPadrao (_avisosLista));
+    menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+    menu.Show (Cursor.Position);
   }
 
   /// <summary>A lista da portaria cobre exatamente a lista de encomendas + o histórico.</summary>
@@ -1542,6 +1772,8 @@ internal sealed class MainForm : Form
         fim.Bottom + (_historico.Height - _historico.ClientSize.Height) / 2);
     if (_portaria.Bounds != b)
       _portaria.Bounds = b;
+    if (_avisosLista.Bounds != b)
+      _avisosLista.Bounds = b;
   }
 
   private void AtualizarBotaoPortaria ()
@@ -1552,7 +1784,7 @@ internal sealed class MainForm : Form
       _botaoPortaria.Text = "📬  Conectar portaria (CPRO)";
       Theme.StyleOutlineButton (_botaoPortaria);
     }
-    else if (_vendoPortaria)
+    else if (_vendoPortaria && !_vendoAvisos)
     {
       _botaoPortaria.Text = "📦  Minhas encomendas";
       Theme.StyleOutlineButton (_botaoPortaria);
