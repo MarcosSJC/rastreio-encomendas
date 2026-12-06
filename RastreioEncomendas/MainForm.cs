@@ -45,6 +45,16 @@ internal sealed class MainForm : Form
   private readonly Button _conexoes = new ();
 
   private readonly Dictionary<Button, Func<Task>> _acaoConectar = new ();
+
+  /// <summary>Rodapé das conexões: "Conexões" → botões dos grupos → botões das lojas do grupo.</summary>
+  private readonly FlowLayoutPanel _painelConexoes = new ()
+  {
+    AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding (0), Anchor = AnchorStyles.Right
+  };
+
+  private readonly List<Button> _botoesGrupo = new ();
+  private string? _grupoAberto;
+  private bool _conexoesAbertas;
   private readonly Button _botaoPortaria = new ();
   private readonly Label _titulo = new ();
   private readonly ListaView _portaria = new ();
@@ -840,11 +850,22 @@ internal sealed class MainForm : Form
     _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
     _conexoes.AutoSize = true;
+    _conexoes.AutoSizeMode = AutoSizeMode.GrowAndShrink; // "Voltar" é bem mais curto que "Conexões (…)"
     _conexoes.Padding = new Padding (10, 2, 10, 2);
     _conexoes.Margin = new Padding (0, 0, 8, 0);
-    _conexoes.Click += (_, _) => MostrarMenuConexoes ();
-    AtualizarBotaoConexoes ();
-    rodape.Controls.Add (_conexoes, 5, 0);
+    // Fechado: abre os grupos. Aberto vira "Voltar": sobe um nível (loja → grupos → fechado).
+    _conexoes.Click += (_, _) =>
+    {
+      if (_grupoAberto is not null)
+        _grupoAberto = null;
+      else
+        _conexoesAbertas = !_conexoesAbertas;
+      MostrarConexoes ();
+    };
+    foreach (var (botao, acao) in _acaoConectar)
+      botao.Click += async (_, _) => await acao ();
+    MostrarConexoes ();
+    rodape.Controls.Add (_painelConexoes, 5, 0);
     rodape.Controls.Add (_atualizar, 6, 0);
     raiz.Controls.Add (rodape);
   }
@@ -895,41 +916,77 @@ internal sealed class MainForm : Form
     AtualizarBotaoConexoes ();
   }
 
-  /// <summary>Menu do botão "Conexões": lojas agrupadas (Marketplaces, Farmácias, Transportadoras).</summary>
-  private void MostrarMenuConexoes ()
+  private static readonly string[] Grupos = { "Marketplaces", "Farmácias", "Transportadoras" };
+
+  private Button[] LojasDoGrupo (string grupo) => grupo switch
   {
-    var menu = new MenuGrande ();
-    foreach (var (grupo, botoes) in new (string, Button[])[]
-             {
-               ("Marketplaces", new[] { _conectarShopee, _conectarAmazon, _conectarMl }),
-               ("Farmácias", new[] { _conectarUltrafarma }),
-               ("Transportadoras", new[] { _conectarRastreae })
-             })
+    "Marketplaces" => new[] { _conectarShopee, _conectarAmazon, _conectarMl },
+    "Farmácias" => new[] { _conectarUltrafarma },
+    _ => new[] { _conectarRastreae }
+  };
+
+  /// <summary>
+  ///     Monta os botões do rodapé: só "Conexões" (fechado), os grupos (aberto) ou as lojas do grupo escolhido.
+  /// </summary>
+  private void MostrarConexoes ()
+  {
+    _painelConexoes.SuspendLayout ();
+    _painelConexoes.Controls.Clear ();
+    _painelConexoes.Controls.Add (_conexoes);
+    if (_conexoesAbertas && _grupoAberto is null)
     {
-      var ligados = botoes.Count (b => b.Text.StartsWith ("✔"));
-      var sub = new ToolStripMenuItem ($"{grupo}  ({ligados} de {botoes.Length})");
-      foreach (var b in botoes)
+      foreach (var b in _botoesGrupo)
+        b.Dispose ();
+      _botoesGrupo.Clear ();
+      foreach (var g in Grupos)
       {
-        var item = new ToolStripMenuItem (b.Text);
-        item.Padding = new Padding (item.Padding.Left, 2, item.Padding.Right, 2);
-        var acao = _acaoConectar[b];
-        item.Click += async (_, _) => await acao ();
-        sub.DropDownItems.Add (item);
+        var lojas = LojasDoGrupo (g);
+        var b = new Button
+        {
+          Text = $"{g} ({lojas.Count (x => x.Text.StartsWith ("✔"))}/{lojas.Length})  ▸", AutoSize = true,
+          Padding = new Padding (10, 2, 10, 2), Margin = new Padding (0, 0, 8, 0)
+        };
+        Theme.StyleOutlineButton (b);
+        var grupo = g;
+        b.Click += (_, _) =>
+        {
+          _grupoAberto = grupo;
+          MostrarConexoes ();
+        };
+        _botoesGrupo.Add (b);
+        _painelConexoes.Controls.Add (b);
       }
-      menu.Items.Add (sub);
     }
-    menu.Show (_conexoes, new Point (0, 0), ToolStripDropDownDirection.AboveRight);
+    else if (_conexoesAbertas && _grupoAberto is { } aberto)
+    {
+      foreach (var b in _botoesGrupo)
+        b.Dispose ();
+      _botoesGrupo.Clear ();
+      foreach (var loja in LojasDoGrupo (aberto))
+        _painelConexoes.Controls.Add (loja);
+    }
+    AtualizarBotaoConexoes ();
+    _painelConexoes.ResumeLayout ();
   }
 
   private void AtualizarBotaoConexoes ()
   {
     var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarUltrafarma, _conectarRastreae }
         .Count (b => b.Text.StartsWith ("✔"));
-    _conexoes.Text = ligados == 0 ? "🔗  Conectar lojas  ▴" : $"🔗  Conexões ({ligados} conectadas)  ▴";
-    if (ligados == 0)
-      Theme.StyleOutlineButton (_conexoes);
-    else
-      Theme.StyleAccentButton (_conexoes);
+    _conexoes.Text = _conexoesAbertas ? "◂  Voltar" : (ligados == 0 ? "🔗  Conectar lojas  ▸" : $"🔗  Conexões ({ligados} conectadas)  ▸");
+    // Conexões e as lojas em verde-água; os grupos no roxo; "Voltar" só contornado de verde (fundo branco),
+    // para não parecer mais uma loja.
+    Theme.StyleAccentButton (_conexoes);
+    _conexoes.FlatAppearance.BorderSize = 0;
+    if (_conexoesAbertas)
+    {
+      _conexoes.BackColor = Color.White;
+      _conexoes.ForeColor = Theme.SecondaryDark;
+      _conexoes.FlatAppearance.BorderSize = 2;
+      _conexoes.FlatAppearance.BorderColor = Theme.SecondaryDark;
+      _conexoes.FlatAppearance.MouseOverBackColor = ControlPaint.LightLight (Theme.Secondary);
+      _conexoes.FlatAppearance.MouseDownBackColor = ControlPaint.Light (Theme.Secondary, 0.6f);
+    }
   }
 
   private void AtualizarBotaoUltrafarma ()
