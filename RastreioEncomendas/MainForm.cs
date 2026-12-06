@@ -44,6 +44,9 @@ internal sealed class MainForm : Form
   private readonly ListaView _portaria = new ();
   // histórico dos avisos perto do relógio
   private readonly Button _botaoAvisos = new ();
+  private readonly Label _rotuloAvisarDe = new ();
+  private TableLayoutPanel? _topo;
+  private readonly ComboBox _avisarDe = new ();
   private readonly ListaView _avisosLista = new ();
   private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
   private bool _vendoAvisos;
@@ -371,12 +374,13 @@ internal sealed class MainForm : Form
     // título + botão que troca para a portaria do condomínio
     var topo = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 3, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1,
       Margin = new Padding (0, 0, 0, 8)
     };
     topo.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
-    topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
-    topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
+    for (var c = 0; c < 4; c++)
+      topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
+    _topo = topo;
     _titulo.Text = "📦  Minhas encomendas";
     _titulo.AutoSize = true;
     _titulo.BackColor = Color.Transparent;
@@ -401,7 +405,7 @@ internal sealed class MainForm : Form
     };
     AtualizarBotaoPortaria ();
     topo.Controls.Add (_titulo, 0, 0);
-    topo.Controls.Add (_botaoPortaria, 2, 0);
+    topo.Controls.Add (_botaoPortaria, 4, 0);
     _botaoAvisos.AutoSize = true;
     _botaoAvisos.Padding = new Padding (12, 2, 12, 2);
     _botaoAvisos.Font = new Font ("Segoe UI Semibold", 10f);
@@ -409,7 +413,7 @@ internal sealed class MainForm : Form
     _botaoAvisos.Anchor = AnchorStyles.Right;
     _botaoAvisos.Click += (_, _) => MostrarAvisos (!_vendoAvisos);
     AtualizarBotaoAvisos ();
-    topo.Controls.Add (_botaoAvisos, 1, 0);
+    topo.Controls.Add (_botaoAvisos, 3, 0);
     raiz.Controls.Add (topo);
 
     // linha "adicionar"
@@ -666,6 +670,29 @@ internal sealed class MainForm : Form
     };
     opcoes.Controls.Add (rotuloIntervalo);
     opcoes.Controls.Add (_intervalo);
+    // Só aparece na tela de avisos: quanto o app avisa.
+    _rotuloAvisarDe.Text = "Ser avisado de";
+    _rotuloAvisarDe.AutoSize = true;
+    _rotuloAvisarDe.BackColor = Color.Transparent;
+    _rotuloAvisarDe.Margin = new Padding (0, 0, Px (6), 0);
+    _rotuloAvisarDe.Anchor = AnchorStyles.Right;
+    _avisarDe.DropDownStyle = ComboBoxStyle.DropDownList;
+    _avisarDe.Width = Px (210);
+    _avisarDe.Margin = new Padding (0, 0, Px (16), 0);
+    _avisarDe.Anchor = AnchorStyles.Right;
+    _avisarDe.Items.AddRange (new object[] { "Todas as atualizações", "Somente entregas" });
+    _avisarDe.SelectedIndex = _config.AvisarSoEntregas ? 1 : 0;
+    _avisarDe.SelectedIndexChanged += (_, _) =>
+    {
+      _config.AvisarSoEntregas = _avisarDe.SelectedIndex == 1;
+      _config.Salvar ();
+      _status.Text = _config.AvisarSoEntregas
+          ? "Vou avisar só quando uma compra for entregue ou chegar algo na portaria."
+          : "Vou avisar de cada novidade nas encomendas e na portaria.";
+    };
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
+    _topo!.Controls.Add (_rotuloAvisarDe, 1, 0);
+    _topo.Controls.Add (_avisarDe, 2, 0);
     raiz.Controls.Add (opcoes);
 
     // rodapé
@@ -948,6 +975,9 @@ internal sealed class MainForm : Form
 
   private void AjustarColunas ()
   {
+    // Pode ser chamado de dentro de si mesmo (a barra de rolagem muda o tamanho da lista): só quem
+    // ligou a proteção desliga, senão o resto do ajuste pareceria feito à mão.
+    var antes = _ajustandoColunas;
     _ajustandoColunas = true;
     try
     {
@@ -955,7 +985,7 @@ internal sealed class MainForm : Form
     }
     finally
     {
-      _ajustandoColunas = false;
+      _ajustandoColunas = antes;
     }
   }
 
@@ -1465,6 +1495,9 @@ internal sealed class MainForm : Form
         if (novos.Count > 0)
           novidades.Add ((p, novos[0]));
       }
+    // "Somente entregas": das compras, só avisa quando a compra foi entregue.
+    if (_config.AvisarSoEntregas)
+      novidades = novidades.Where (n => n.P.Entregue).ToList ();
     if (novidades.Count > 5)
       Avisar ($"📦 {novidades.Count} encomendas com novidades",
           string.Join (Environment.NewLine, novidades.Select (n => $"{Nome (n.P)}: {n.E.Descricao}")),
@@ -1667,6 +1700,7 @@ internal sealed class MainForm : Form
       return;
     }
     _vendoAvisos = true;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = true;
     PreencherAvisos ();
     PosicionarPortaria ();
     _avisosLista.Visible = true;
@@ -1684,6 +1718,7 @@ internal sealed class MainForm : Form
   {
     _vendoAvisos = false;
     _avisosLista.Visible = false;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
     AtualizarBotaoAvisos ();
     AtualizarBotaoPortaria ();
   }
@@ -2016,7 +2051,7 @@ internal sealed class MainForm : Form
     lidas = lidas.Where (e => !_config.PortariaExcluidos.Contains (e.Chave)).ToList ();
     // Estava esperando na portaria e agora consta como retirada: avisa.
     var esperando = _encomendasPortaria.Where (e => !e.Retirado).Select (e => e.Chave).ToHashSet ();
-    foreach (var r in lidas.Where (e => e.Retirado && esperando.Contains (e.Chave)))
+    foreach (var r in lidas.Where (e => e.Retirado && esperando.Contains (e.Chave) && !_config.AvisarSoEntregas))
       Avisar ("✅ Encomenda retirada da portaria",
           r.Descricao + (string.IsNullOrWhiteSpace (r.RetiradoPor) ? "" : $" — retirada por {r.RetiradoPor}"),
           new[] { RefPortaria (r) });

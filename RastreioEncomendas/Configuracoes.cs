@@ -44,6 +44,9 @@ internal sealed class Configuracoes
   /// <summary>Avisos até este momento já foram vistos no histórico (os depois disso contam como novos).</summary>
   public DateTime AvisosVistosAte { get; set; }
 
+  /// <summary>Avisar só quando uma compra é entregue (e quando chega algo na portaria), não a cada atualização.</summary>
+  public bool AvisarSoEntregas { get; set; }
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 
