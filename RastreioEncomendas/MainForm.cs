@@ -105,7 +105,7 @@ internal sealed class MainForm : Form
 
   private void MontarBandeja ()
   {
-    var menu = new ContextMenuStrip ();
+    var menu = new MenuGrande ();
     var abrir = menu.Items.Add ("Abrir", null, (_, _) => MostrarJanela ());
     abrir.Font = new Font (menu.Font, FontStyle.Bold);
     menu.Items.Add ("Atualizar agora", null, async (_, _) => await AtualizarTudoAsync ());
@@ -423,7 +423,7 @@ internal sealed class MainForm : Form
       var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
       // Com várias: "Arquivar" se alguma ainda não está arquivada.
       var arquivar = sel.Any (x => !_config.PortariaArquivados.Contains (x.Chave));
-      var menu = new ContextMenuStrip ();
+      var menu = new MenuGrande ();
       menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
       menu.Items.Add ("Excluir" + qtd, null, (_, _) => ExcluirDaPortaria ());
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
@@ -1035,7 +1035,7 @@ internal sealed class MainForm : Form
   /// <summary>Botão direito no título de uma coluna: ordenar ou filtrar por um valor dela.</summary>
   private void MostrarMenuFiltro (int coluna)
   {
-    var menu = new ContextMenuStrip { ShowCheckMargin = true, ShowImageMargin = false };
+    var menu = new MenuGrande { ShowCheckMargin = true, ShowImageMargin = false };
     menu.Items.Add (new ToolStripMenuItem ("Ordenar crescente", null, (_, _) => Ordenar (coluna, true))
       { Checked = _ordemColuna == coluna && _ordemCrescente });
     menu.Items.Add (new ToolStripMenuItem ("Ordenar decrescente", null, (_, _) => Ordenar (coluna, false))
@@ -1086,7 +1086,7 @@ internal sealed class MainForm : Form
   /// <summary>Botão direito numa compra.</summary>
   private void MostrarMenuItem (Pacote p, Point onde)
   {
-    var menu = new ContextMenuStrip ();
+    var menu = new MenuGrande ();
     if (p.Link is { } link)
       menu.Items.Add ("Abrir página do pedido", null,
           (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true }));
@@ -1565,7 +1565,7 @@ internal sealed class MainForm : Form
       _status.Text = _filtrosPortaria.Count == 0 ? "Mostrando todas as encomendas da portaria."
           : $"Filtro ativo — {_portaria.Items.Count} de {_encomendasPortaria.Count} encomendas.";
     }
-    var menu = new ContextMenuStrip { ShowCheckMargin = true, ShowImageMargin = false };
+    var menu = new MenuGrande { ShowCheckMargin = true, ShowImageMargin = false };
     menu.Items.Add (new ToolStripMenuItem ("Ordenar crescente", null, (_, _) => Ordenar (true))
       { Checked = _ordemPortaria == coluna && _ordemPortariaCrescente });
     menu.Items.Add (new ToolStripMenuItem ("Ordenar decrescente", null, (_, _) => Ordenar (false))
