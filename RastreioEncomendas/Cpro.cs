@@ -70,6 +70,7 @@ internal static class Cpro
         throw new HttpRequestException ("O CPRO não respondeu.");
       if (web.Source is not { } fonte || !NoRelatorio (new Uri (fonte)))
         return null;
+      await ProlongarSessaoAsync (web);
 
       // A tabela pode ser montada depois da página: tenta por alguns segundos.
       for (var i = 0; i < 20; i++)
@@ -84,6 +85,28 @@ internal static class Cpro
     finally
     {
       ctl.Close ();
+    }
+  }
+
+  /// <summary>
+  ///     O CPRO guarda o login num cookie que some ao fechar o navegador. A cada leitura com sucesso o app o
+  ///     regrava para durar o máximo aceito (400 dias), inclusive se o site tiver trocado o cookie.
+  /// </summary>
+  private static async Task ProlongarSessaoAsync (CoreWebView2 web)
+  {
+    try
+    {
+      var cookies = web.CookieManager;
+      foreach (var c in await cookies.GetCookiesAsync ("https://acessar.cpro.com.br"))
+        if (c.IsSession || c.Name.Equals ("PHPSESSID", StringComparison.OrdinalIgnoreCase))
+        {
+          c.Expires = DateTime.Now.AddDays (400);
+          cookies.AddOrUpdateCookie (c);
+        }
+    }
+    catch
+    {
+      // não conseguiu regravar: vale o prazo anterior
     }
   }
 

@@ -121,7 +121,8 @@ internal sealed class ConexaoForm : Form
       foreach (var c in await cookies.GetCookiesAsync (u.GetLeftPart (UriPartial.Authority)))
         if (c.IsSession)
         {
-          c.Expires = DateTime.Now.AddDays (30);
+          // 400 dias é o máximo que o navegador aceita para um cookie.
+          c.Expires = DateTime.Now.AddDays (400);
           cookies.AddOrUpdateCookie (c);
         }
     }

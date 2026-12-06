@@ -480,7 +480,13 @@ internal sealed class MainForm : Form
       // Com várias: "Arquivar" se alguma ainda não está arquivada.
       var arquivar = sel.Any (x => !_config.PortariaArquivados.Contains (x.Chave));
       var menu = new MenuGrande ();
-      menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
+      var opcao = menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
+      // Proteção: só arquiva o que já foi retirado; o resto só pode ser excluído.
+      if (arquivar && sel.Any (x => !x.Retirado))
+      {
+        opcao.Enabled = false;
+        opcao.Text = "Arquivar" + qtd + " — só retiradas";
+      }
       menu.Items.Add ("Excluir" + qtd, null, (_, _) => ExcluirDaPortaria ());
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
       menu.Show (_portaria, e.Location);
@@ -1150,7 +1156,13 @@ internal sealed class MainForm : Form
     var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
     // Com várias: "Arquivar" se alguma ainda não está arquivada.
     var arquivar = sel.Any (x => !x.Arquivado);
-    menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
+    var opcao = menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
+    // Proteção: só arquiva o que já foi entregue (ou finalizado); o resto só pode ser excluído.
+    if (arquivar && sel.Any (x => !x.Entregue))
+    {
+      opcao.Enabled = false;
+      opcao.Text = "Arquivar" + qtd + " — só entregues";
+    }
     menu.Items.Add ("Excluir" + qtd, null, (_, _) => Remover ());
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
     menu.Show (_lista, onde);
@@ -1160,6 +1172,8 @@ internal sealed class MainForm : Form
 
   private void Arquivar (List<Pacote> pacotes, bool arquivar)
   {
+    if (arquivar && pacotes.Any (p => !p.Entregue))
+      return; // não entregue: só pode ser excluída
     foreach (var p in pacotes)
       p.Arquivado = arquivar;
     Armazenamento.Salvar (_pacotes);
@@ -1617,6 +1631,8 @@ internal sealed class MainForm : Form
 
   private void ArquivarNaPortaria (List<EncomendaPortaria> encomendas, bool arquivar)
   {
+    if (arquivar && encomendas.Any (e => !e.Retirado))
+      return; // ainda na portaria: só pode ser excluída
     foreach (var e in encomendas)
       if (!arquivar)
         _config.PortariaArquivados.Remove (e.Chave);
