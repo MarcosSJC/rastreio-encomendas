@@ -56,6 +56,8 @@ internal sealed class Pacote
 
   public bool DoMercadoLivre => Transportadora == MercadoLivre.Transportadora;
 
+  public bool DoRastreae => Transportadora == Rastreae.Transportadora;
+
   public bool Entregue => Finalizado
                           || (Eventos.Count > 0 && (Eventos[0].Descricao.StartsWith ("Pedido entregue", StringComparison.OrdinalIgnoreCase)
                                                     || Eventos[0].Descricao.StartsWith ("Entregue", StringComparison.OrdinalIgnoreCase)));

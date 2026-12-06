@@ -17,6 +17,12 @@ internal sealed class Configuracoes
   /// <summary>Ordem das colunas na tela ("lista"/"historico"): posição de cada coluna.</summary>
   public Dictionary<string, int[]> OrdemColunas { get; set; } = new ();
 
+  /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
+  public bool RastreaeConectado { get; set; }
+
+  /// <summary>Encomendas do Rastreaê que o usuário excluiu (não voltam sozinhas).</summary>
+  public List<string> RastreaeIgnorados { get; set; } = new ();
+
   /// <summary>Compras do Mercado Livre que o usuário removeu da lista (não voltam sozinhas).</summary>
   public List<string> MercadoLivreIgnorados { get; set; } = new ();
 

@@ -37,6 +37,7 @@ internal sealed class MainForm : Form
 
   private readonly NotifyIcon _bandeja = new ();
   private readonly Button _conectarMl = new ();
+  private readonly Button _conectarRastreae = new ();
   private TableLayoutPanel? _raiz;
   private bool _mlConectado = MercadoLivre.JaConectou;
   private readonly CheckBox _iniciarComWindows = new ();
@@ -129,6 +130,8 @@ internal sealed class MainForm : Form
       WindowState = FormWindowState.Normal;
     Activate ();
     BringToFront ();
+    // Se o app começou escondido, o layout ainda não tem a largura real (o título do histórico ficava "Hist…").
+    _raiz?.PerformLayout ();
     AjustarColunas ();
     BeginInvoke (PerguntarArquivarEntregues);
   }
@@ -396,10 +399,11 @@ internal sealed class MainForm : Form
     // rodapé
     var rodape = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 4, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1,
       Margin = new Padding (0, 10, 0, 0)
     };
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
@@ -427,6 +431,26 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
+    _conectarRastreae.AutoSize = true;
+    _conectarRastreae.Padding = new Padding (10, 2, 10, 2);
+    _conectarRastreae.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoRastreae ();
+    _conectarRastreae.Click += async (_, _) =>
+    {
+      bool conectou;
+      using (var f = new RastreaeForm (Icon))
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _config.RastreaeConectado = true;
+        _config.Salvar ();
+        AtualizarBotaoRastreae ();
+        await AtualizarTudoAsync ();
+      }
+    };
     _remover.Text = "Excluir";
     _remover.AutoSize = true;
     _remover.Padding = new Padding (10, 2, 10, 2);
@@ -440,9 +464,10 @@ internal sealed class MainForm : Form
     Theme.StylePrimaryButton (_atualizar);
     _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
-    rodape.Controls.Add (conectarMl, 1, 0);
-    rodape.Controls.Add (_remover, 2, 0);
-    rodape.Controls.Add (_atualizar, 3, 0);
+    rodape.Controls.Add (_conectarRastreae, 1, 0);
+    rodape.Controls.Add (conectarMl, 2, 0);
+    rodape.Controls.Add (_remover, 3, 0);
+    rodape.Controls.Add (_atualizar, 4, 0);
     raiz.Controls.Add (rodape);
   }
 
@@ -458,6 +483,20 @@ internal sealed class MainForm : Form
     {
       _conectarMl.Text = "Conectar Mercado Livre";
       Theme.StyleOutlineButton (_conectarMl);
+    }
+  }
+
+  private void AtualizarBotaoRastreae ()
+  {
+    if (_config.RastreaeConectado)
+    {
+      _conectarRastreae.Text = "✔ Conectado ao Rastreaê";
+      Theme.StyleAccentButton (_conectarRastreae);
+    }
+    else
+    {
+      _conectarRastreae.Text = "Conectar Rastreaê";
+      Theme.StyleOutlineButton (_conectarRastreae);
     }
   }
 
@@ -919,6 +958,11 @@ internal sealed class MainForm : Form
       _config.MercadoLivreIgnorados.Add (p.Codigo);
       _config.Salvar ();
     }
+    if (p.DoRastreae && !_config.RastreaeIgnorados.Contains (p.Codigo))
+    {
+      _config.RastreaeIgnorados.Add (p.Codigo);
+      _config.Salvar ();
+    }
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
   }
@@ -927,7 +971,7 @@ internal sealed class MainForm : Form
   {
     if (_atualizando)
       return;
-    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou)
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado)
     {
       _status.Text = "Cole um código da Shopee acima ou conecte o Mercado Livre para começar.";
       return;
@@ -935,10 +979,12 @@ internal sealed class MainForm : Form
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.Arquivado).ToList ())
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
       await SincronizarMercadoLivreAsync ();
+    if (_config.RastreaeConectado)
+      await SincronizarRastreaeAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
     _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
@@ -1059,6 +1105,64 @@ internal sealed class MainForm : Form
       p.Erro = null;
       p.Eventos.Insert (0, new Evento (agora, "Entregue / concluída no Mercado Livre"));
     }
+  }
+
+  /// <summary>Traz as encomendas em trânsito da conta do Rastreaê para a lista.</summary>
+  private async Task SincronizarRastreaeAsync ()
+  {
+    var deLa = _pacotes.Where (p => p.DoRastreae).ToList ();
+    List<EncomendaRastreae>? encomendas;
+    try
+    {
+      encomendas = await Rastreae.LerEncomendasAsync (Handle);
+    }
+    catch (Exception ex)
+    {
+      var erro = ex is HttpRequestException ? "Sem resposta do Rastreaê — tento de novo depois." : ex.Message;
+      foreach (var p in deLa.Where (p => !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+    if (encomendas is null)
+    {
+      // Login expirou: o botão volta a "Conectar Rastreaê".
+      _config.RastreaeConectado = false;
+      _config.Salvar ();
+      AtualizarBotaoRastreae ();
+      foreach (var p in deLa.Where (p => !p.Finalizado))
+        p.Erro = "Login do Rastreaê expirou — clique em Conectar Rastreaê.";
+      return;
+    }
+
+    var agora = DateTime.Now;
+    foreach (var e in encomendas)
+    {
+      if (_config.RastreaeIgnorados.Contains (e.Codigo))
+        continue;
+      var p = deLa.FirstOrDefault (x => x.Codigo == e.Codigo);
+      if (p is null)
+      {
+        p = new Pacote
+        {
+          Codigo = e.Codigo, Transportadora = Rastreae.Transportadora,
+          Apelido = e.Titulo ?? e.Loja ?? "", Link = Rastreae.PaginaResultado (e.Codigo)
+        };
+        _pacotes.Insert (0, p);
+        deLa.Add (p);
+      }
+      if (e.Eventos.Count > 0)
+        p.Eventos = e.Eventos;
+      else if (Rastreae.TextoSituacao (e.Situacao) is { Length: > 0 } s && (p.Eventos.Count == 0 || p.Eventos[0].Descricao != s))
+        p.Eventos.Insert (0, new Evento (agora, s));
+      if (string.IsNullOrWhiteSpace (p.Apelido) && e.Titulo is { Length: > 0 } titulo)
+        p.Apelido = titulo;
+      p.PrevisaoInicio = p.PrevisaoFim = e.Previsao;
+      p.Finalizado = Rastreae.Entregue (e.Situacao);
+      p.DataCompra ??= p.Eventos.LastOrDefault ()?.Quando.Date;
+      p.Erro = null;
+      p.ConsultadoEm = agora;
+    }
+
   }
 
   private static async Task ConsultarAsync (Pacote p)

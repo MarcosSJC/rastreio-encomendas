@@ -4,6 +4,7 @@ App para Windows que acompanha suas encomendas.
 
 - Shopee (SPX Brasil): cole o código, dê um apelido e veja o histórico completo.
 - Samsung: cole o link "Acompanhe seu pedido" do e-mail da loja Samsung no campo do código.
+- Rastreaê (Mandaê): botão "Conectar Rastreaê" abre o site oficial num navegador interno; depois do login, as encomendas da conta (em trânsito e finalizadas) entram na lista com o histórico. O app lê só o que a própria página carrega.
 - Mercado Livre: botão "Conectar Mercado Livre" abre o site oficial num navegador interno (WebView2); depois do login, as compras em andamento entram sozinhas na lista. A senha vai só para o Mercado Livre.
 - Colunas: Loja (com o logo), Apelido, Código, Status atual, Previsão de entrega, Última atualização, Data da compra e Tempo decorrido (até a entrega).
 - Clique no título de uma coluna para ordenar ou filtrar por um valor dela (dá para combinar filtros). Arraste o título para trocar a ordem; duplo clique na divisória ajusta a largura ao texto. Larguras e ordem ficam salvas.
