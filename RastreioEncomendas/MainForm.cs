@@ -47,6 +47,7 @@ internal sealed class MainForm : Form
   private readonly Label _rotuloAvisarDe = new ();
   private TableLayoutPanel? _topo;
   private readonly ComboBox _avisarDe = new ();
+  private readonly Button _botaoTelegram = new ();
   private readonly ListaView _avisosLista = new ();
   private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
   private bool _vendoAvisos;
@@ -374,11 +375,11 @@ internal sealed class MainForm : Form
     // título + botão que troca para a portaria do condomínio
     var topo = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 6, RowCount = 1,
       Margin = new Padding (0, 0, 0, 8)
     };
     topo.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
-    for (var c = 0; c < 4; c++)
+    for (var c = 0; c < 5; c++)
       topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     _topo = topo;
     _titulo.Text = "📦  Minhas encomendas";
@@ -405,7 +406,7 @@ internal sealed class MainForm : Form
     };
     AtualizarBotaoPortaria ();
     topo.Controls.Add (_titulo, 0, 0);
-    topo.Controls.Add (_botaoPortaria, 4, 0);
+    topo.Controls.Add (_botaoPortaria, 5, 0);
     _botaoAvisos.AutoSize = true;
     _botaoAvisos.Padding = new Padding (12, 2, 12, 2);
     _botaoAvisos.Font = new Font ("Segoe UI Semibold", 10f);
@@ -413,7 +414,7 @@ internal sealed class MainForm : Form
     _botaoAvisos.Anchor = AnchorStyles.Right;
     _botaoAvisos.Click += (_, _) => MostrarAvisos (!_vendoAvisos);
     AtualizarBotaoAvisos ();
-    topo.Controls.Add (_botaoAvisos, 3, 0);
+    topo.Controls.Add (_botaoAvisos, 4, 0);
     raiz.Controls.Add (topo);
 
     // linha "adicionar"
@@ -693,6 +694,21 @@ internal sealed class MainForm : Form
     _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
     _topo!.Controls.Add (_rotuloAvisarDe, 1, 0);
     _topo.Controls.Add (_avisarDe, 2, 0);
+    // Telegram: também só na tela de avisos.
+    _botaoTelegram.AutoSize = true;
+    _botaoTelegram.Padding = new Padding (12, 2, 12, 2);
+    _botaoTelegram.Font = new Font ("Segoe UI Semibold", 10f);
+    _botaoTelegram.Margin = new Padding (0, 0, 8, 0);
+    _botaoTelegram.Anchor = AnchorStyles.Right;
+    _botaoTelegram.Visible = false;
+    _botaoTelegram.Click += (_, _) =>
+    {
+      using (var f = new TelegramForm (Icon, _config))
+        f.ShowDialog (this);
+      AtualizarBotaoTelegram ();
+    };
+    AtualizarBotaoTelegram ();
+    _topo.Controls.Add (_botaoTelegram, 3, 0);
     raiz.Controls.Add (opcoes);
 
     // rodapé
@@ -1538,6 +1554,8 @@ internal sealed class MainForm : Form
       texto = texto[..247] + "…";
     _avisos.Enqueue ((titulo, texto));
     _avisosSalvos.Add (new AvisoSalvo (DateTime.Now, titulo, texto, refs?.ToList ()));
+    if (_config.TelegramAtivo && _config.TelegramChat != 0 && _config.TelegramToken.Length > 0)
+      Telegram.Enfileirar (_config.TelegramToken, _config.TelegramChat, titulo + Environment.NewLine + texto);
     Avisos.Salvar (_avisosSalvos);
     if (_vendoAvisos)
     {
@@ -1700,7 +1718,7 @@ internal sealed class MainForm : Form
       return;
     }
     _vendoAvisos = true;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = true;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = _botaoTelegram.Visible = true;
     PreencherAvisos ();
     PosicionarPortaria ();
     _avisosLista.Visible = true;
@@ -1718,9 +1736,16 @@ internal sealed class MainForm : Form
   {
     _vendoAvisos = false;
     _avisosLista.Visible = false;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = _botaoTelegram.Visible = false;
     AtualizarBotaoAvisos ();
     AtualizarBotaoPortaria ();
+  }
+
+  private void AtualizarBotaoTelegram ()
+  {
+    var ligado = _config.TelegramAtivo && _config.TelegramChat != 0;
+    _botaoTelegram.Text = ligado ? "✈  Telegram ✔" : "✈  Telegram";
+    Theme.StyleOutlineButton (_botaoTelegram);
   }
 
   private void AtualizarBotaoAvisos ()

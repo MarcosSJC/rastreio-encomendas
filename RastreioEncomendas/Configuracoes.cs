@@ -47,6 +47,15 @@ internal sealed class Configuracoes
   /// <summary>Avisar só quando uma compra é entregue (e quando chega algo na portaria), não a cada atualização.</summary>
   public bool AvisarSoEntregas { get; set; }
 
+  /// <summary>Mandar os avisos também pelo Telegram (bot criado pela própria pessoa).</summary>
+  public bool TelegramAtivo { get; set; }
+
+  /// <summary>Token do bot (fica só neste PC).</summary>
+  public string TelegramToken { get; set; } = "";
+
+  /// <summary>Conversa para onde os avisos vão.</summary>
+  public long TelegramChat { get; set; }
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 
