@@ -1538,6 +1538,8 @@ internal sealed class MainForm : Form
   private async Task AdicionarAsync ()
   {
     var codigo = _codigo.Text.Trim ().Replace (" ", "");
+    if (Correios.EhCodigo (codigo.ToUpperInvariant ()))
+      codigo = codigo.ToUpperInvariant ();
     if (codigo.Length == 0)
     {
       _codigo.Focus ();
@@ -1552,9 +1554,11 @@ internal sealed class MainForm : Form
       pacote.Codigo = "Samsung";
       pacote.Link = Samsung.LinkDaChave (chave);
     }
+    else if (Correios.EhCodigo (codigo))
+      pacote.Transportadora = Correios.Transportadora;
     else if (codigo.StartsWith ("http", StringComparison.OrdinalIgnoreCase))
     {
-      _status.Text = "Ainda não reconheço esse link. Dá para colar código da Shopee ou link da Samsung; as outras lojas entram pelos botões Conectar.";
+      _status.Text = "Ainda não reconheço esse link. Dá para colar código da Shopee ou dos Correios, ou link da Samsung; as outras lojas entram pelos botões Conectar.";
       return;
     }
     if (_pacotes.Any (p => p.Codigo == codigo || (pacote.Chave is not null && p.Chave == pacote.Chave)))
@@ -2554,6 +2558,18 @@ internal sealed class MainForm : Form
           p.Codigo = codigo;
         if (string.IsNullOrWhiteSpace (p.Apelido) && r.Produto is { } produto)
           p.Apelido = produto;
+      }
+      else if (p.Transportadora == Correios.Transportadora)
+      {
+        var eventos = await Correios.ConsultarAsync (p.Codigo);
+        if (eventos.Count == 0)
+        {
+          p.Erro = "Ainda sem informação nos Correios.";
+          p.ConsultadoEm = DateTime.Now;
+          return;
+        }
+        p.Eventos = eventos;
+        p.Finalizado = Correios.Entregue (eventos[0].Descricao);
       }
       else
         p.Eventos = await Shopee.ConsultarAsync (p.Codigo);

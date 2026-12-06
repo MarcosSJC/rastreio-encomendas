@@ -5,6 +5,7 @@ App para Windows que acompanha suas encomendas.
 - Shopee (SPX Brasil): cole o código, dê um apelido e veja o histórico completo. Ou use "Conectar Shopee": depois do login no site oficial (navegador interno), as compras do último mês com código de rastreio entram sozinhas, com o produto, a data da compra e o histórico do pedido.
 - Amazon: botão "Conectar Amazon" abre o site oficial; depois do login, os pedidos do último mês entram na lista com o histórico de "Rastrear pacote" (cancelados ficam como finalizados).
 - Ultrafarma: botão "Conectar Ultrafarma" abre o site oficial; depois do login, os pedidos do último mês entram na lista com as etapas do pedido (aprovado, separação, faturado, transporte, entregue). O rastreio da transportadora abre pelo botão direito.
+- Correios: cole o código de rastreio (ex.: AB123456789BR) na caixa de cima; a consulta é feita pelo Melhor Rastreio, sem login.
 - Samsung: cole o link "Acompanhe seu pedido" do e-mail da loja Samsung no campo do código.
 - Rastreaê (Mandaê): botão "Conectar Rastreaê" abre o site oficial num navegador interno; depois do login, as encomendas da conta (em trânsito e finalizadas) entram na lista com o histórico. O app lê só o que a própria página carrega.
 - Mercado Livre: botão "Conectar Mercado Livre" abre o site oficial num navegador interno (WebView2); depois do login, as compras em andamento entram sozinhas na lista. A senha vai só para o Mercado Livre.
