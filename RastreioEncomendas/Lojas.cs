@@ -16,6 +16,7 @@ internal static class Lojas
     ["Correios"] = new (Color.FromArgb (0xFF, 0xD4, 0x00), Color.FromArgb (0x00, 0x4B, 0x8D), "C"),
     ["AliExpress"] = new (Color.FromArgb (0xE6, 0x2E, 0x04), Color.White, "A"),
     ["Amazon"] = new (Color.FromArgb (0x23, 0x2F, 0x3E), Color.FromArgb (0xFF, 0x99, 0x00), "a"),
+    [Ultrafarma.Transportadora] = new (Color.FromArgb (0x00, 0x4B, 0x9B), Color.FromArgb (0xFF, 0xD1, 0x00), "U"),
   };
 
   /// <summary>Logos oficiais (ícones dos sites das lojas), guardados dentro do exe.</summary>

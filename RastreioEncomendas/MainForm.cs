@@ -39,6 +39,7 @@ internal sealed class MainForm : Form
   private readonly Button _conectarRastreae = new ();
   private readonly Button _conectarAmazon = new ();
   private readonly Button _conectarShopee = new ();
+  private readonly Button _conectarUltrafarma = new ();
   private readonly Button _botaoPortaria = new ();
   private readonly Label _titulo = new ();
   private readonly ListaView _portaria = new ();
@@ -712,10 +713,11 @@ internal sealed class MainForm : Form
     // rodapé
     var rodape = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 6, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 7, RowCount = 1,
       Margin = new Padding (0, 10, 0, 0)
     };
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
@@ -805,6 +807,26 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
+    _conectarUltrafarma.AutoSize = true;
+    _conectarUltrafarma.Padding = new Padding (10, 2, 10, 2);
+    _conectarUltrafarma.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoUltrafarma ();
+    _conectarUltrafarma.Click += async (_, _) =>
+    {
+      bool conectou;
+      using (var f = new ConexaoForm (Icon, "Ultrafarma", Ultrafarma.PaginaPedidos, Ultrafarma.NosPedidos) { ManterSessao = true })
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _config.UltrafarmaConectado = true;
+        _config.Salvar ();
+        AtualizarBotaoUltrafarma ();
+        await AtualizarTudoAsync ();
+      }
+    };
     _atualizar.Text = "Atualizar agora";
     _atualizar.AutoSize = true;
     _atualizar.Padding = new Padding (12, 2, 12, 2);
@@ -814,9 +836,10 @@ internal sealed class MainForm : Form
     rodape.Controls.Add (_status, 0, 0);
     rodape.Controls.Add (_conectarShopee, 1, 0);
     rodape.Controls.Add (_conectarAmazon, 2, 0);
-    rodape.Controls.Add (_conectarRastreae, 3, 0);
-    rodape.Controls.Add (conectarMl, 4, 0);
-    rodape.Controls.Add (_atualizar, 5, 0);
+    rodape.Controls.Add (_conectarUltrafarma, 3, 0);
+    rodape.Controls.Add (_conectarRastreae, 4, 0);
+    rodape.Controls.Add (conectarMl, 5, 0);
+    rodape.Controls.Add (_atualizar, 6, 0);
     raiz.Controls.Add (rodape);
   }
 
@@ -860,6 +883,20 @@ internal sealed class MainForm : Form
     {
       _conectarAmazon.Text = "Conectar Amazon";
       Theme.StyleOutlineButton (_conectarAmazon);
+    }
+  }
+
+  private void AtualizarBotaoUltrafarma ()
+  {
+    if (_config.UltrafarmaConectado)
+    {
+      _conectarUltrafarma.Text = "✔ Conectado à Ultrafarma";
+      Theme.StyleAccentButton (_conectarUltrafarma);
+    }
+    else
+    {
+      _conectarUltrafarma.Text = "Conectar Ultrafarma";
+      Theme.StyleOutlineButton (_conectarUltrafarma);
     }
   }
 
@@ -1289,6 +1326,9 @@ internal sealed class MainForm : Form
     if (p.Link is { } link)
       menu.Items.Add ("Abrir página do pedido", null,
           (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true }));
+    if (p.LinkRastreio is { } rastreio)
+      menu.Items.Add ("Rastrear na transportadora", null,
+          (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (rastreio) { UseShellExecute = true }));
     var sel = PacotesSelecionados ();
     var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
     // Com várias: "Arquivar" se alguma ainda não está arquivada.
@@ -1448,6 +1488,11 @@ internal sealed class MainForm : Form
         _config.ShopeeIgnorados.Add (p.Codigo);
         _config.Salvar ();
       }
+      if (p.DaUltrafarma && !_config.UltrafarmaIgnorados.Contains (p.Codigo))
+      {
+        _config.UltrafarmaIgnorados.Add (p.Codigo);
+        _config.Salvar ();
+      }
       if (p.DoAmazon && !_config.AmazonIgnorados.Contains (p.Codigo))
       {
         _config.AmazonIgnorados.Add (p.Codigo);
@@ -1467,9 +1512,9 @@ internal sealed class MainForm : Form
   {
     if (_atualizando)
       return;
-    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado)
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado && !_config.UltrafarmaConectado)
     {
-      _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Shopee, Amazon, Mercado Livre, Rastreaê) para começar.";
+      _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Shopee, Amazon, Ultrafarma, Mercado Livre, Rastreaê) para começar.";
       return;
     }
     _atualizando = true;
@@ -1483,7 +1528,7 @@ internal sealed class MainForm : Form
       await SincronizarPortariaAsync ();
     if (_config.ShopeeConectado)
       await SincronizarShopeeAsync ();
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !DaContaShopee (p) && !p.Arquivado).ToList ())
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
       await SincronizarMercadoLivreAsync ();
@@ -1491,6 +1536,8 @@ internal sealed class MainForm : Form
       await SincronizarRastreaeAsync ();
     if (_config.AmazonConectado)
       await SincronizarAmazonAsync ();
+    if (_config.UltrafarmaConectado)
+      await SincronizarUltrafarmaAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
     _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
@@ -2239,6 +2286,86 @@ internal sealed class MainForm : Form
         p.Previsao = null;
         (p.PrevisaoInicio, p.PrevisaoFim) = MercadoLivre.LerPrevisao (previsao, agora);
         p.Finalizado = Amazon.Final (status) || Amazon.Final (e.Status);
+      }
+    }
+    finally
+    {
+      fechar ();
+    }
+  }
+
+  /// <summary>Traz os pedidos da Ultrafarma ("Meus pedidos") com as etapas de cada um.</summary>
+  private async Task SincronizarUltrafarmaAsync ()
+  {
+    var deLa = _pacotes.Where (p => p.DaUltrafarma).ToList ();
+    List<PedidoUltrafarma>? pedidos;
+    Func<string, Task<DetalheUltrafarma?>> detalhar;
+    Action fechar;
+    try
+    {
+      (pedidos, detalhar, fechar) = await Ultrafarma.AbrirAsync (Handle);
+    }
+    catch (Exception ex)
+    {
+      var erro = ex is HttpRequestException ? "Sem resposta da Ultrafarma — tento de novo depois." : ex.Message;
+      foreach (var p in deLa.Where (p => !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+    try
+    {
+      if (pedidos is null)
+      {
+        _config.UltrafarmaConectado = false;
+        _config.Salvar ();
+        AtualizarBotaoUltrafarma ();
+        foreach (var p in deLa.Where (p => !p.Finalizado))
+          p.Erro = "Login da Ultrafarma expirou — clique em Conectar Ultrafarma.";
+        return;
+      }
+      var agora = DateTime.Now;
+      foreach (var e in pedidos)
+      {
+        var codigo = "UF " + e.Numero;
+        if (_config.UltrafarmaIgnorados.Contains (codigo))
+          continue;
+        var p = deLa.FirstOrDefault (x => x.Codigo == codigo);
+        // Pedidos novos: só os do último mês.
+        if (p is null && e.Data is { } compra && compra < DateTime.Today.AddDays (-30))
+          continue;
+        if (p is null)
+        {
+          p = new Pacote { Codigo = codigo, Transportadora = Ultrafarma.Transportadora };
+          _pacotes.Insert (0, p);
+          deLa.Add (p);
+        }
+        p.DataCompra ??= e.Data;
+        p.Link = e.Link;
+        p.Erro = null;
+        p.ConsultadoEm = agora;
+        // Já entregue e com as etapas lidas: não precisa abrir o pedido de novo.
+        if (p.Finalizado && p.Eventos.Count > 1 && p.Apelido.Length > 0)
+          continue;
+        DetalheUltrafarma? d = null;
+        try
+        {
+          d = await detalhar (e.Link);
+        }
+        catch
+        {
+          // fica só com o status da lista
+        }
+        if (d is not null)
+        {
+          if (d.Eventos.Count > 0)
+            p.Eventos = d.Eventos;
+          if (string.IsNullOrWhiteSpace (p.Apelido))
+            p.Apelido = d.Titulo;
+          p.LinkRastreio = d.Rastrear ?? p.LinkRastreio;
+        }
+        if (e.Status.Length > 0 && (p.Eventos.Count == 0 || (d is not { Eventos.Count: > 0 } && p.Eventos[0].Descricao != e.Status)))
+          p.Eventos.Insert (0, new Evento (agora, e.Status));
+        p.Finalizado = Ultrafarma.Final (e.Status) || (p.Eventos.Count > 0 && Ultrafarma.Final (p.Eventos[0].Descricao));
       }
     }
     finally

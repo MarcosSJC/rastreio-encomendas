@@ -26,6 +26,10 @@ internal sealed class Configuracoes
   /// <summary>Conta da Shopee conectada (login feito na janela do app).</summary>
   public bool ShopeeConectado { get; set; }
 
+  public bool UltrafarmaConectado { get; set; }
+
+  public List<string> UltrafarmaIgnorados { get; set; } = new ();
+
   /// <summary>Compras da Shopee que o usuário excluiu (não voltam sozinhas).</summary>
   public List<string> ShopeeIgnorados { get; set; } = new ();
 

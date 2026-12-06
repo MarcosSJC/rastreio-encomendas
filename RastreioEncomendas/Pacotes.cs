@@ -24,6 +24,9 @@ internal sealed class Pacote
   /// <summary>Código de rastreio da transportadora quando o código do app é o pedido (Amazon: "TBR…").</summary>
   public string? Rastreio { get; set; }
 
+  /// <summary>Página de rastreio da transportadora (Ultrafarma: Packslog), para abrir no navegador.</summary>
+  public string? LinkRastreio { get; set; }
+
   /// <summary>Previsão de entrega como a loja escreve (Mercado Livre: "Chegará amanhã").</summary>
   public string? Previsao { get; set; }
 
@@ -60,6 +63,8 @@ internal sealed class Pacote
   public bool DoMercadoLivre => Transportadora == MercadoLivre.Transportadora;
 
   public bool DoAmazon => Transportadora == Amazon.Transportadora;
+
+  public bool DaUltrafarma => Transportadora == Ultrafarma.Transportadora;
 
   public bool DoRastreae => Transportadora == Rastreae.Transportadora;
 
