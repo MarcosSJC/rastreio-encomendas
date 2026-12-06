@@ -37,6 +37,10 @@ internal sealed class MainForm : Form
   private readonly CheckBox _iniciarMinimizado = new ();
   private readonly Configuracoes _config = Configuracoes.Carregar ();
   private bool _escondidoNoInicio;
+
+  /// <summary>Compras que acabaram de ser entregues e ainda não perguntei se quer arquivar.</summary>
+  private readonly List<Pacote> _entreguesParaPerguntar = new ();
+  private bool _perguntando;
   private bool _atualizando;
   private bool _sair;
   private bool _avisouBandeja;
@@ -119,6 +123,7 @@ internal sealed class MainForm : Form
       WindowState = FormWindowState.Normal;
     Activate ();
     BringToFront ();
+    BeginInvoke (PerguntarArquivarEntregues);
   }
 
   private void Sair ()
@@ -765,6 +770,7 @@ internal sealed class MainForm : Form
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
+    var aCaminhoAntes = _pacotes.Where (p => !p.Entregue && !p.Arquivado).ToList ();
     foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
@@ -774,6 +780,47 @@ internal sealed class MainForm : Form
     _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
     _atualizar.Enabled = true;
     _atualizando = false;
+
+    // Entregues nesta atualização: perguntar se quer arquivar.
+    var novas = aCaminhoAntes.Where (p => p.Entregue && !p.Arquivado && _pacotes.Contains (p) && !_entreguesParaPerguntar.Contains (p)).ToList ();
+    if (novas.Count == 0)
+      return;
+    _entreguesParaPerguntar.AddRange (novas);
+    if (Visible && WindowState != FormWindowState.Minimized)
+      PerguntarArquivarEntregues ();
+    else
+      // Janela escondida: avisa perto do relógio e pergunta quando ele abrir.
+      _bandeja.ShowBalloonTip (6000, "Encomenda entregue",
+          novas.Count == 1 ? $"{Nome (novas[0])} foi entregue." : $"{novas.Count} compras foram entregues.", ToolTipIcon.Info);
+  }
+
+  private static string Nome (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
+
+  /// <summary>Uma pergunta por compra entregue: arquivar ou deixar na lista.</summary>
+  private void PerguntarArquivarEntregues ()
+  {
+    if (_perguntando)
+      return;
+    _perguntando = true;
+    try
+    {
+      while (_entreguesParaPerguntar.Count > 0)
+      {
+        var p = _entreguesParaPerguntar[0];
+        _entreguesParaPerguntar.RemoveAt (0);
+        if (p.Arquivado || !_pacotes.Contains (p))
+          continue;
+        var resposta = MessageBox.Show (this,
+            $"\"{Nome (p)}\" ({p.Transportadora}) foi entregue.{Environment.NewLine}{Environment.NewLine}Quer arquivar esta compra?",
+            "Encomenda entregue", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (resposta == DialogResult.Yes)
+          Arquivar (p, true);
+      }
+    }
+    finally
+    {
+      _perguntando = false;
+    }
   }
 
   /// <summary>Traz as compras em andamento do Mercado Livre para a lista e anota mudanças de status.</summary>

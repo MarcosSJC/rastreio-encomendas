@@ -7,6 +7,7 @@ App para Windows que acompanha suas encomendas.
 - Colunas: Loja (com o logo), Apelido, Código, Status atual, Última atualização, Data da compra e Tempo decorrido (até a entrega).
 - Clique no título de uma coluna para ordenar ou filtrar por um valor dela (dá para combinar filtros).
 - Botão direito numa compra: Arquivar / Desarquivar e Excluir. "Mostrar arquivados" mostra só as arquivadas.
+- Quando uma compra é entregue, o app pergunta se quer arquivá-la (com a janela escondida, avisa perto do relógio e pergunta ao abrir).
 - Atualiza ao abrir e no intervalo escolhido em "Atualizar a cada" (15 min a 12 h; padrão 1 hora).
 - Fica perto do relógio: o X só esconde a janela; botão direito no ícone → Sair fecha de vez.
 - Opções "Iniciar com o Windows" e "Iniciar minimizado" (config em %APPDATA%\RastreioEncomendas\config.json).
