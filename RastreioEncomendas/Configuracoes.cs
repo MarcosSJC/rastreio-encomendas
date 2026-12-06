@@ -29,6 +29,18 @@ internal sealed class Configuracoes
   /// <summary>Compras da Shopee que o usuário excluiu (não voltam sozinhas).</summary>
   public List<string> ShopeeIgnorados { get; set; } = new ();
 
+  /// <summary>Portaria do condomínio (CPRO) conectada.</summary>
+  public bool CproConectado { get; set; }
+
+  /// <summary>Encomendas da portaria arquivadas pelo usuário (chave da encomenda).</summary>
+  public List<string> PortariaArquivados { get; set; } = new ();
+
+  /// <summary>Encomendas da portaria excluídas pelo usuário (não voltam sozinhas).</summary>
+  public List<string> PortariaExcluidos { get; set; } = new ();
+
+  /// <summary>Encomendas da portaria já avisadas perto do relógio.</summary>
+  public List<string> PortariaAvisados { get; set; } = new ();
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 

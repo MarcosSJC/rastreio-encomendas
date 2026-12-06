@@ -39,6 +39,17 @@ internal sealed class MainForm : Form
   private readonly Button _conectarRastreae = new ();
   private readonly Button _conectarAmazon = new ();
   private readonly Button _conectarShopee = new ();
+  private readonly Button _botaoPortaria = new ();
+  private readonly Label _titulo = new ();
+  private readonly ListaView _portaria = new ();
+  private List<EncomendaPortaria> _encomendasPortaria = Cpro.Carregar ();
+  private bool _vendoPortaria;
+  private readonly Dictionary<int, string> _filtrosPortaria = new ();
+  private int _ordemPortaria = -1;
+  private bool _ordemPortariaCrescente = true;
+
+  /// <summary>Códigos que a portaria registrou e ainda não foram retirados.</summary>
+  private static HashSet<string> s_naPortaria = new (StringComparer.OrdinalIgnoreCase);
   private TableLayoutPanel? _raiz;
   private bool _mlConectado = MercadoLivre.JaConectou;
   private readonly CheckBox _iniciarComWindows = new ();
@@ -226,12 +237,31 @@ internal sealed class MainForm : Form
     raiz.RowStyles.Add (new RowStyle (SizeType.AutoSize));      // rodapé
     Controls.Add (raiz);
 
-    var titulo = new Label
+    // título + botão que troca para a portaria do condomínio
+    var topo = new TableLayoutPanel
     {
-      Text = "📦  Minhas encomendas", AutoSize = true, BackColor = Color.Transparent,
-      Font = new Font ("Segoe UI Semibold", 16f), ForeColor = Theme.Primary, Margin = new Padding (0, 0, 0, 8)
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 2, RowCount = 1,
+      Margin = new Padding (0, 0, 0, 8)
     };
-    raiz.Controls.Add (titulo);
+    topo.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
+    _titulo.Text = "📦  Minhas encomendas";
+    _titulo.AutoSize = true;
+    _titulo.BackColor = Color.Transparent;
+    _titulo.Font = new Font ("Segoe UI Semibold", 16f);
+    _titulo.ForeColor = Theme.Primary;
+    _titulo.Margin = new Padding (0);
+    _titulo.Anchor = AnchorStyles.Left;
+    _botaoPortaria.AutoSize = true;
+    _botaoPortaria.Padding = new Padding (12, 2, 12, 2);
+    _botaoPortaria.Font = new Font ("Segoe UI Semibold", 10f);
+    _botaoPortaria.Margin = new Padding (0);
+    _botaoPortaria.Anchor = AnchorStyles.Right;
+    _botaoPortaria.Click += async (_, _) => await ClicarPortariaAsync ();
+    AtualizarBotaoPortaria ();
+    topo.Controls.Add (_titulo, 0, 0);
+    topo.Controls.Add (_botaoPortaria, 1, 0);
+    raiz.Controls.Add (topo);
 
     // linha "adicionar"
     var add = new TableLayoutPanel
@@ -305,7 +335,47 @@ internal sealed class MainForm : Form
       item.Selected = true;
       MostrarMenuItem ((Pacote)item.Tag!, e.Location);
     };
-    raiz.Controls.Add (_lista);
+    // portaria do condomínio: ocupa o lugar da lista quando o botão "Portaria" é usado
+    ConfigurarLista (_portaria);
+    _portaria.Columns.Add ("Recebido em", Px (175));
+    _portaria.Columns.Add ("Descrição", Px (400));
+    _portaria.Columns.Add ("Destinatário", Px (260));
+    _portaria.Columns.Add ("Retirado", Px (185));
+    _portaria.Columns.Add ("Baixa em", Px (175));
+    _portaria.Columns.Add ("Retirado por", Px (200));
+    _portaria.Visible = false;
+    _portaria.ColumnClick += (_, e) =>
+    {
+      _ordemPortariaCrescente = _ordemPortaria != e.Column || !_ordemPortariaCrescente;
+      _ordemPortaria = e.Column;
+      PreencherPortaria ();
+      _portaria.Invalidate ();
+    };
+    _portaria.TituloCliqueDireito += MostrarMenuFiltroPortaria;
+    _portaria.DivisoriaDuploClique += c => CaberTexto (_portaria, c);
+    _portaria.ColumnWidthChanged += (_, _) => ColunaArrastada (_portaria);
+    _portaria.AllowColumnReorder = true;
+    _portaria.ColumnReordered += (_, _) => _salvarColunas.Start ();
+    _portaria.ClientSizeChanged += (_, _) => AjustarColunas ();
+    _portaria.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) ExcluirDaPortaria (); };
+    _portaria.MouseUp += (_, e) =>
+    {
+      // Botão direito numa encomenda: Arquivar / Excluir.
+      if (e.Button != MouseButtons.Right || _portaria.HitTest (e.Location).Item is not { } item)
+        return;
+      item.Selected = true;
+      var enc = (EncomendaPortaria)item.Tag!;
+      var arquivada = _config.PortariaArquivados.Contains (enc.Chave);
+      var menu = new ContextMenuStrip ();
+      menu.Items.Add (arquivada ? "Desarquivar" : "Arquivar", null, (_, _) => ArquivarNaPortaria (enc, !arquivada));
+      menu.Items.Add ("Excluir", null, (_, _) => ExcluirDaPortaria ());
+      menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+      menu.Show (_portaria, e.Location);
+    };
+    var areaLista = new Panel { Dock = DockStyle.Fill, Margin = new Padding (0), BackColor = Color.Transparent };
+    areaLista.Controls.Add (_lista);
+    areaLista.Controls.Add (_portaria);
+    raiz.Controls.Add (areaLista);
 
     _tituloHistorico.Text = "Histórico";
     _tituloHistorico.AutoSize = false;
@@ -368,6 +438,7 @@ internal sealed class MainForm : Form
     _mostrarArquivados.CheckedChanged += (_, _) =>
     {
       PreencherLista ();
+      PreencherPortaria ();
       var n = _pacotes.Count (p => p.Arquivado);
       _status.Text = !_mostrarArquivados.Checked ? "Mostrando as compras em acompanhamento."
           : n == 0 ? "Nenhuma compra arquivada."
@@ -508,6 +579,7 @@ internal sealed class MainForm : Form
     rodape.Controls.Add (conectarMl, 4, 0);
     rodape.Controls.Add (_atualizar, 5, 0);
     raiz.Controls.Add (rodape);
+    AtualizarNaPortaria ();
   }
 
   /// <summary>Botão roxo "Conectar…" quando desconectado; verde-água "Conectado…" quando o login está valendo.</summary>
@@ -579,7 +651,7 @@ internal sealed class MainForm : Form
     lv.FullRowSelect = true;
     lv.MultiSelect = false;
     lv.HideSelection = false;
-    lv.HeaderStyle = lv == _lista ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
+    lv.HeaderStyle = lv == _lista || lv == _portaria ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
     lv.BorderStyle = BorderStyle.FixedSingle;
     lv.Margin = new Padding (0);
 
@@ -618,13 +690,16 @@ internal sealed class MainForm : Form
       var fonte = fonteCabecalho ??= new Font (lv.Font, FontStyle.Bold);
       var area = Rectangle.Inflate (e.Bounds, -6, 0);
       var corTexto = Theme.OnSurface;
-      if (lv == _lista)
+      if (lv == _lista || lv == _portaria)
       {
+        var (filtros, ordemColuna, crescente) = lv == _lista
+            ? (_filtros, _ordemColuna, _ordemCrescente)
+            : (_filtrosPortaria, _ordemPortaria, _ordemPortariaCrescente);
         // Seta de filtro: cinza normalmente, roxa quando há filtro ou ordenação nesta coluna.
-        var ativo = _filtros.ContainsKey (e.ColumnIndex) || _ordemColuna == e.ColumnIndex;
+        var ativo = filtros.ContainsKey (e.ColumnIndex) || ordemColuna == e.ColumnIndex;
         if (ativo)
           corTexto = Theme.Primary;
-        var seta = _filtros.ContainsKey (e.ColumnIndex) ? "▼" : _ordemColuna == e.ColumnIndex ? (_ordemCrescente ? "▲" : "▼") : "▾";
+        var seta = filtros.ContainsKey (e.ColumnIndex) ? "▼" : ordemColuna == e.ColumnIndex ? (crescente ? "▲" : "▼") : "▾";
         var larguraSeta = Px (16);
         var areaSeta = new Rectangle (e.Bounds.Right - larguraSeta - 4, e.Bounds.Y, larguraSeta, e.Bounds.Height);
         TextRenderer.DrawText (e.Graphics, seta, lv.Font, areaSeta, ativo ? Theme.Primary : Theme.Muted,
@@ -657,7 +732,7 @@ internal sealed class MainForm : Form
     using var negrito = new Font (lv.Font, FontStyle.Bold);
     var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
     var titulo = TextRenderer.MeasureText (lv.Columns[coluna].Text, negrito, Size.Empty, flags).Width
-                 + (lv == _lista ? Px (16) + 4 : 0) + 12;
+                 + (lv == _lista || lv == _portaria ? Px (16) + 4 : 0) + 12;
     var maior = titulo;
     foreach (ListViewItem item in lv.Items)
     {
@@ -689,13 +764,13 @@ internal sealed class MainForm : Form
     _salvarColunas.Start ();
   }
 
-  private static string NomeLista (ListView lv, ListView lista) => lv == lista ? "lista" : "historico";
+  private string NomeLista (ListView lv) => lv == _lista ? "lista" : lv == _portaria ? "portaria" : "historico";
 
   private void SalvarColunas ()
   {
-    foreach (var lv in new ListView[] { _lista, _historico })
+    foreach (var lv in new ListView[] { _lista, _historico, _portaria })
     {
-      var nome = NomeLista (lv, _lista);
+      var nome = NomeLista (lv);
       if (_colunasManuais.Contains (lv))
         _config.LargurasColunas[nome] = lv.Columns.Cast<ColumnHeader> ().Select (c => (int)Math.Round (c.Width * 96.0 / DeviceDpi)).ToArray ();
       else
@@ -712,10 +787,10 @@ internal sealed class MainForm : Form
   /// <summary>Volta larguras e ordem que ele guardou da última vez.</summary>
   private void RestaurarColunas ()
   {
-    foreach (var lv in new ListView[] { _lista, _historico })
+    foreach (var lv in new ListView[] { _lista, _historico, _portaria })
     {
       _largurasPadrao[lv] = lv.Columns.Cast<ColumnHeader> ().Select (c => c.Width).ToArray ();
-      var nome = NomeLista (lv, _lista);
+      var nome = NomeLista (lv);
       _ajustandoColunas = true;
       try
       {
@@ -772,6 +847,17 @@ internal sealed class MainForm : Form
       if (_lista.Columns[ColStatus].Width != largura)
         _lista.Columns[ColStatus].Width = largura;
     }
+    if (_portaria.Columns.Count == 6 && !_colunasManuais.Contains (_portaria) && _portaria.ClientSize.Width > 0)
+    {
+      // A "Descrição" ocupa o espaço que sobra.
+      var resto = _portaria.ClientSize.Width;
+      for (var c = 0; c < _portaria.Columns.Count; c++)
+        if (c != 1)
+          resto -= _portaria.Columns[c].Width;
+      var largura = Math.Max (Px (200), resto - Px (4));
+      if (_portaria.Columns[1].Width != largura)
+        _portaria.Columns[1].Width = largura;
+    }
     if (_historico.Columns.Count == 2 && !_colunasManuais.Contains (_historico))
     {
       var largura = Math.Max (Px (200), _historico.ClientSize.Width - _historico.Columns[0].Width);
@@ -795,7 +881,7 @@ internal sealed class MainForm : Form
       p.Transportadora,
       string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
       p.Codigo,
-      (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
+      NaPortaria (p) ? "📬 Na portaria — retirar" : (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
       p.TextoPrevisao,
       ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
       p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
@@ -1063,6 +1149,9 @@ internal sealed class MainForm : Form
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
+    // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
+    if (_config.CproConectado)
+      await SincronizarPortariaAsync ();
     if (_config.ShopeeConectado)
       await SincronizarShopeeAsync ();
     foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !DaContaShopee (p) && !p.Arquivado).ToList ())
@@ -1195,6 +1284,271 @@ internal sealed class MainForm : Form
     }
   }
 
+  // ---------------------------------------------------------------- portaria (CPRO)
+
+  private async Task ClicarPortariaAsync ()
+  {
+    if (!_config.CproConectado)
+    {
+      bool conectou;
+      using (var f = new ConexaoForm (Icon, "CPRO (portaria)", Cpro.Pagina, Cpro.NoRelatorio) { ManterSessao = true })
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (!conectou)
+        return;
+      _config.CproConectado = true;
+      _config.Salvar ();
+      AtualizarBotaoPortaria ();
+      MostrarPortaria (true);
+      // No meio de uma atualização: espera ela acabar e lê a portaria logo em seguida.
+      while (_atualizando)
+        await Task.Delay (500);
+      {
+        _status.Text = "Lendo a portaria…";
+        await SincronizarPortariaAsync ();
+        PreencherLista ();
+        _status.Text = $"Portaria lida às {DateTime.Now:HH:mm}.";
+      }
+      return;
+    }
+    MostrarPortaria (!_vendoPortaria);
+  }
+
+  /// <summary>Troca a área da lista entre "Minhas encomendas" e a portaria do condomínio.</summary>
+  private void MostrarPortaria (bool portaria)
+  {
+    _vendoPortaria = portaria;
+    _raiz?.SuspendLayout ();
+    _portaria.Visible = portaria;
+    _lista.Visible = !portaria;
+    _tituloHistorico.Visible = !portaria;
+    _historico.Visible = !portaria;
+    // A área da lista passa a ocupar também as linhas do histórico (escondido).
+    if (_raiz is { } r && _portaria.Parent is { } area)
+      r.SetRowSpan (area, portaria ? 3 : 1);
+    _titulo.Text = portaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
+    _raiz?.ResumeLayout (true);
+    AtualizarBotaoPortaria ();
+    PreencherPortaria ();
+  }
+
+  private void AtualizarBotaoPortaria ()
+  {
+    var aRetirar = _encomendasPortaria.Count (e => !e.Retirado && !ArquivadaNaPortaria (e));
+    if (!_config.CproConectado)
+    {
+      _botaoPortaria.Text = "📬  Conectar portaria (CPRO)";
+      Theme.StyleOutlineButton (_botaoPortaria);
+    }
+    else if (_vendoPortaria)
+    {
+      _botaoPortaria.Text = "📦  Minhas encomendas";
+      Theme.StyleOutlineButton (_botaoPortaria);
+    }
+    else
+    {
+      _botaoPortaria.Text = aRetirar > 0 ? $"📬  Portaria — {aRetirar} para retirar" : "📬  Portaria";
+      if (aRetirar > 0)
+        Theme.StylePrimaryButton (_botaoPortaria);
+      else
+        Theme.StyleOutlineButton (_botaoPortaria);
+    }
+  }
+
+  private static string[] CelulasPortaria (EncomendaPortaria e, bool arquivada) => new[]
+  {
+    e.Recebido.ToString ("dd/MM HH:mm"),
+    e.Descricao,
+    e.Destinatario ?? "",
+    arquivada ? "📁 " + (e.Retirado ? "Sim" : "Retirar") : e.Retirado ? "✅ Sim" : "📬 Retirar",
+    e.Baixa?.ToString ("dd/MM HH:mm") ?? "",
+    e.RetiradoPor ?? ""
+  };
+
+  private bool ArquivadaNaPortaria (EncomendaPortaria e) => _config.PortariaArquivados.Contains (e.Chave);
+
+  /// <summary>Encomendas da portaria visíveis (arquivadas ou não, filtros), na ordem escolhida.</summary>
+  private List<EncomendaPortaria> PortariaVisiveis (int ignorarFiltroDaColuna = -1)
+  {
+    IEnumerable<EncomendaPortaria> q = _encomendasPortaria.Where (e => ArquivadaNaPortaria (e) == _mostrarArquivados.Checked);
+    foreach (var (col, valor) in _filtrosPortaria)
+      if (col != ignorarFiltroDaColuna)
+        q = q.Where (e => CelulasPortaria (e, ArquivadaNaPortaria (e))[col] == valor);
+    if (_ordemPortaria < 0)
+      // Padrão: primeiro o que está para retirar; depois o mais recente.
+      return q.OrderBy (e => e.Retirado).ThenByDescending (e => e.Recebido).ToList ();
+    IComparable Chave (EncomendaPortaria e) => _ordemPortaria switch
+    {
+      0 => e.Recebido,
+      4 => e.Baixa ?? DateTime.MinValue,
+      _ => CelulasPortaria (e, ArquivadaNaPortaria (e))[_ordemPortaria]
+    };
+    return (_ordemPortariaCrescente ? q.OrderBy (Chave) : q.OrderByDescending (Chave)).ToList ();
+  }
+
+  private void PreencherPortaria ()
+  {
+    var selecionada = _portaria.SelectedItems.Count > 0 ? (_portaria.SelectedItems[0].Tag as EncomendaPortaria)?.Chave : null;
+    _portaria.BeginUpdate ();
+    _portaria.Items.Clear ();
+    foreach (var e in PortariaVisiveis ())
+    {
+      var arquivada = ArquivadaNaPortaria (e);
+      _portaria.Items.Add (new ListViewItem (CelulasPortaria (e, arquivada))
+      {
+        Tag = e,
+        BackColor = _portaria.Items.Count % 2 == 0 ? Color.White : Theme.Zebra,
+        ForeColor = arquivada ? Theme.Muted : e.Retirado ? Theme.Delivered : Theme.Primary
+      });
+    }
+    _portaria.EndUpdate ();
+    if (_portaria.Items.Cast<ListViewItem> ().FirstOrDefault (i => ((EncomendaPortaria)i.Tag!).Chave == selecionada) is { } alvo)
+    {
+      alvo.Selected = true;
+      alvo.Focused = true;
+    }
+    AjustarColunas ();
+  }
+
+  /// <summary>Botão direito no título de uma coluna da portaria: ordenar ou filtrar.</summary>
+  private void MostrarMenuFiltroPortaria (int coluna)
+  {
+    void Ordenar (bool crescente)
+    {
+      _ordemPortaria = coluna;
+      _ordemPortariaCrescente = crescente;
+      PreencherPortaria ();
+      _portaria.Invalidate ();
+    }
+    void Filtrar (string? valor)
+    {
+      if (valor is null)
+        _filtrosPortaria.Remove (coluna);
+      else
+        _filtrosPortaria[coluna] = valor;
+      PreencherPortaria ();
+      _portaria.Invalidate ();
+      _status.Text = _filtrosPortaria.Count == 0 ? "Mostrando todas as encomendas da portaria."
+          : $"Filtro ativo — {_portaria.Items.Count} de {_encomendasPortaria.Count} encomendas.";
+    }
+    var menu = new ContextMenuStrip { ShowCheckMargin = true, ShowImageMargin = false };
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar crescente", null, (_, _) => Ordenar (true))
+      { Checked = _ordemPortaria == coluna && _ordemPortariaCrescente });
+    menu.Items.Add (new ToolStripMenuItem ("Ordenar decrescente", null, (_, _) => Ordenar (false))
+      { Checked = _ordemPortaria == coluna && !_ordemPortariaCrescente });
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add (new ToolStripMenuItem ("Mostrar todos", null, (_, _) => Filtrar (null))
+      { Checked = !_filtrosPortaria.ContainsKey (coluna) });
+    var valores = PortariaVisiveis (coluna).Select (e => CelulasPortaria (e, ArquivadaNaPortaria (e))[coluna])
+        .Where (v => v.Length > 0).Distinct ().OrderBy (v => v).ToList ();
+    foreach (var v in valores.Take (40))
+    {
+      var valor = v;
+      menu.Items.Add (new ToolStripMenuItem (valor.Length > 70 ? valor[..70] + "…" : valor, null, (_, _) => Filtrar (valor))
+        { Checked = _filtrosPortaria.TryGetValue (coluna, out var f) && f == valor });
+    }
+    if (_filtrosPortaria.Count > 0)
+    {
+      menu.Items.Add (new ToolStripSeparator ());
+      menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtrosPortaria.Clear (); PreencherPortaria (); _portaria.Invalidate (); });
+    }
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => ColunasPadrao (_portaria));
+    menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+    menu.Show (Cursor.Position);
+  }
+
+  private void ArquivarNaPortaria (EncomendaPortaria e, bool arquivar)
+  {
+    if (arquivar)
+    {
+      if (!_config.PortariaArquivados.Contains (e.Chave))
+        _config.PortariaArquivados.Add (e.Chave);
+    }
+    else
+      _config.PortariaArquivados.Remove (e.Chave);
+    _config.Salvar ();
+    AtualizarNaPortaria ();
+    AtualizarBotaoPortaria ();
+    PreencherPortaria ();
+    PreencherLista ();
+    _status.Text = arquivar ? "Encomenda arquivada — marque \"Mostrar arquivados\" para ver." : "Encomenda desarquivada.";
+  }
+
+  private void ExcluirDaPortaria ()
+  {
+    if (_portaria.SelectedItems.Count == 0 || _portaria.SelectedItems[0].Tag is not EncomendaPortaria e)
+      return;
+    if (MessageBox.Show (this, $"Excluir \"{e.Descricao}\" da lista da portaria?\n\nIsso só tira do app; no CPRO continua igual.",
+            "Rastreio de Encomendas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+      return;
+    if (!_config.PortariaExcluidos.Contains (e.Chave))
+      _config.PortariaExcluidos.Add (e.Chave);
+    _config.PortariaArquivados.Remove (e.Chave);
+    _config.Salvar ();
+    _encomendasPortaria.Remove (e);
+    Cpro.Salvar (_encomendasPortaria);
+    AtualizarNaPortaria ();
+    AtualizarBotaoPortaria ();
+    PreencherPortaria ();
+    PreencherLista ();
+  }
+
+  /// <summary>Lê o relatório da portaria, marca os pacotes que chegaram e avisa das encomendas novas.</summary>
+  private async Task SincronizarPortariaAsync ()
+  {
+    List<EncomendaPortaria>? lidas;
+    try
+    {
+      lidas = await Cpro.LerAsync (Handle);
+    }
+    catch (Exception ex)
+    {
+      _status.Text = ex is HttpRequestException ? "Sem resposta do CPRO — tento de novo depois." : ex.Message;
+      return;
+    }
+    if (lidas is null)
+    {
+      _config.CproConectado = false;
+      _config.Salvar ();
+      AtualizarBotaoPortaria ();
+      _status.Text = "Login do CPRO expirou — clique em Conectar portaria.";
+      return;
+    }
+    // Excluídas pelo usuário não voltam.
+    lidas = lidas.Where (e => !_config.PortariaExcluidos.Contains (e.Chave)).ToList ();
+    _encomendasPortaria = lidas;
+    Cpro.Salvar (lidas);
+    AtualizarNaPortaria ();
+
+    var novas = lidas.Where (e => !e.Retirado && !_config.PortariaAvisados.Contains (e.Chave)).ToList ();
+    if (novas.Count > 0)
+    {
+      _config.PortariaAvisados.AddRange (novas.Select (e => e.Chave));
+      // Guarda só as mais recentes.
+      if (_config.PortariaAvisados.Count > 200)
+        _config.PortariaAvisados.RemoveRange (0, _config.PortariaAvisados.Count - 200);
+      _config.Salvar ();
+      _bandeja.ShowBalloonTip (6000, "📬 Chegou encomenda na portaria",
+          novas.Count == 1 ? novas[0].Descricao : $"{novas.Count} encomendas para retirar: " + string.Join (" · ", novas.Select (e => e.Descricao)),
+          ToolTipIcon.Info);
+    }
+    AtualizarBotaoPortaria ();
+    if (_vendoPortaria)
+      PreencherPortaria ();
+  }
+
+  private void AtualizarNaPortaria () =>
+      s_naPortaria = new HashSet<string> (_encomendasPortaria.Where (e => !e.Retirado && !ArquivadaNaPortaria (e)).SelectMany (e => e.Codigos),
+          StringComparer.OrdinalIgnoreCase);
+
+  private static bool NaPortaria (Pacote p) =>
+      s_naPortaria.Count > 0
+      && (s_naPortaria.Contains (p.Codigo) || (p.Rastreio is { } r && s_naPortaria.Contains (r))
+          || (p.Chave is { } c && s_naPortaria.Contains (c)));
+
   /// <summary>Traz as compras da conta da Shopee com código de rastreio e o histórico de cada uma.</summary>
   private async Task SincronizarShopeeAsync ()
   {
@@ -1326,6 +1680,10 @@ internal sealed class MainForm : Form
           }
         if (r is { Eventos.Count: > 0 })
           p.Eventos = r.Eventos;
+        // "Código de rastreamento: TBR123456789" — é o que a portaria anota no pacote.
+        if (r?.Transportadora is { } tr
+            && System.Text.RegularExpressions.Regex.Match (tr, @"\b[A-Z]{2,4}\d{8,}[A-Z]{0,2}\b") is { Success: true } cod)
+          p.Rastreio = cod.Value;
         var status = r?.Status ?? e.Status;
         if (status.Length > 0 && (p.Eventos.Count == 0 || (r is not { Eventos.Count: > 0 } && p.Eventos[0].Descricao != status)))
           // Cancelado sem rastreio: data do pedido (não a hora da consulta).

@@ -14,9 +14,23 @@ internal sealed class ConexaoForm : Form
   private readonly Label _aviso = new ();
   private readonly string _pagina;
   private readonly Func<Uri, bool> _logado;
-  private bool _passouPeloLogin, _voltou;
+  private string? _paginaLogin, _ultimaVolta;
+  private int _voltas;
+
+  /// <summary>"www.amazon.com.br" → "amazon.com.br" (o login pode ser em outro subdomínio).</summary>
+  private static string Dominio (string host) =>
+      host.StartsWith ("www.", StringComparison.OrdinalIgnoreCase) || host.StartsWith ("acessar.", StringComparison.OrdinalIgnoreCase)
+          ? host[(host.IndexOf ('.') + 1)..]
+          : host;
 
   internal bool Conectado { get; private set; }
+
+  /// <summary>
+  ///     Guarda os cookies de sessão do site por 30 dias ao conectar (sites como o CPRO só têm cookie de
+  ///     sessão, que some quando o navegador fecha).
+  /// </summary>
+  [System.ComponentModel.DesignerSerializationVisibility (System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+  internal bool ManterSessao { get; init; }
 
   public ConexaoForm (Icon? icone, string loja, string pagina, Func<Uri, bool> logado)
   {
@@ -73,12 +87,18 @@ internal sealed class ConexaoForm : Form
     if (!_logado (u))
     {
       // Depois do login alguns sites voltam para a página inicial: abre a página de pedidos de novo.
+      // A primeira página fora dela é a de login (mesmo sem "login" no endereço); quando o endereço
+      // sai dela, o login terminou.
       var pedido = new Uri (_pagina);
       if (Regex.IsMatch (u.AbsoluteUri, "login|signin|sign-in|verify|captcha|ap/|otp", RegexOptions.IgnoreCase))
-        _passouPeloLogin = true;
-      else if (_passouPeloLogin && u.Host == pedido.Host && !_voltou)
+        _paginaLogin ??= u.AbsolutePath;
+      else if (_paginaLogin is null)
+        _paginaLogin = u.AbsolutePath;
+      else if (u.AbsolutePath != _paginaLogin && u.Host.EndsWith (Dominio (pedido.Host), StringComparison.OrdinalIgnoreCase)
+               && _voltas < 3 && u.AbsolutePath != _ultimaVolta)
       {
-        _voltou = true;
+        _voltas++;
+        _ultimaVolta = u.AbsolutePath;
         _web.CoreWebView2.Navigate (_pagina);
       }
       return;
@@ -86,8 +106,28 @@ internal sealed class ConexaoForm : Form
     Conectado = true;
     _aviso.Text = "✔ Conectado! Buscando seus pedidos…";
     _aviso.BackColor = Theme.SecondaryDark;
+    if (ManterSessao)
+      _ = GuardarSessaoAsync (u);
     var t = new System.Windows.Forms.Timer { Interval = 900 };
     t.Tick += (_, _) => { t.Dispose (); Close (); };
     t.Start ();
+  }
+
+  private async Task GuardarSessaoAsync (Uri u)
+  {
+    try
+    {
+      var cookies = _web.CoreWebView2.CookieManager;
+      foreach (var c in await cookies.GetCookiesAsync (u.GetLeftPart (UriPartial.Authority)))
+        if (c.IsSession)
+        {
+          c.Expires = DateTime.Now.AddDays (30);
+          cookies.AddOrUpdateCookie (c);
+        }
+    }
+    catch
+    {
+      // sem cookies para guardar: o login vale enquanto o app estiver aberto
+    }
   }
 }
