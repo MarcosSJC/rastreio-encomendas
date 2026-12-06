@@ -10,6 +10,7 @@ import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.Lojas
 import com.rastreio.app.modelo.entregue
+import com.rastreio.app.modelo.inclui
 import com.rastreio.app.modelo.nome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -108,8 +109,7 @@ class PacotesRepository(
         }
 
         val c = config.atual()
-        // "Somente entregas": só avisa quando a compra foi entregue.
-        val avisar = if (c.avisarSoEntregas) novidades.filter { it.first.entregue } else novidades
+        val avisar = novidades.filter { (p, _) -> c.avisos.inclui(p) }
         if (avisar.size > 5) {
             avisos.avisar(
                 "📦 ${avisar.size} encomendas com novidades",
@@ -118,7 +118,7 @@ class PacotesRepository(
             )
         } else {
             for ((p, e) in avisar) {
-                avisos.avisar((if (p.entregue) "✅ " else "📦 ") + p.nome, e.descricao, listOf(p.id))
+                avisos.avisar((if (p.entregue) "✅ " else "📦 ") + p.nome, e.descricao, listOf(p.id), arquivavel = p.entregue)
             }
         }
         return novidades.size

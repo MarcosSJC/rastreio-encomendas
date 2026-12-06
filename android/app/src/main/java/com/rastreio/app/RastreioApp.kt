@@ -1,15 +1,21 @@
 package com.rastreio.app
 
 import android.app.Application
+import com.rastreio.app.modelo.nome
+import com.rastreio.app.modelo.textoStatus
+import com.rastreio.app.widget.EntregasWidget
 import com.rastreio.app.work.AtualizacaoWorker
 import com.rastreio.app.work.Notificacoes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+@OptIn(FlowPreview::class)
 class RastreioApp : Application() {
     val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     lateinit var container: AppContainer
@@ -23,6 +29,14 @@ class RastreioApp : Application() {
         escopo.launch {
             container.config.config.map { it.intervaloMinutos }.distinctUntilChanged()
                 .collect { AtualizacaoWorker.agendar(this@RastreioApp, it) }
+        }
+        // O widget acompanha a lista: qualquer mudança (atualização, arquivar, excluir) redesenha.
+        escopo.launch {
+            container.pacotes.observarTodos()
+                .map { EntregasWidget.proximas(it).map { p -> Triple(p.id, p.nome, p.textoStatus) } }
+                .distinctUntilChanged()
+                .debounce(1_000)
+                .collect { runCatching { EntregasWidget.atualizar(this@RastreioApp) } }
         }
     }
 }

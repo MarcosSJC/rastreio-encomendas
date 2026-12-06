@@ -47,6 +47,13 @@ enum class Loja(
         }
     }
 
+    /** Recado antes de conectar (o Google bloqueia o login com conta Google dentro de apps). */
+    val aviso: String?
+        get() = when (this) {
+            RASTREAE -> "Use e-mail e senha — o login com Google não funciona dentro de apps."
+            else -> null
+        }
+
     /** Sites onde fica o login da loja (para sair da conta ao desconectar). */
     val sites: List<String>
         get() = when (this) {

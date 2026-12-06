@@ -98,7 +98,7 @@ class SincronizacaoLojas(
         lidas = lidas.filter { it.chave !in c.portariaExcluidos }
         // Estava esperando na portaria e agora consta como retirada: avisa.
         val esperando = portaria.encomendas.value.filter { !it.retirado }.map { it.chave }.toSet()
-        if (!c.avisarSoEntregas) {
+        if (c.avisos != NivelAvisos.ENTREGAS) {
             for (r in lidas.filter { it.retirado && it.chave in esperando }) {
                 avisos.avisar(
                     "✅ Encomenda retirada da portaria",

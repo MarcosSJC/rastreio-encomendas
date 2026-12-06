@@ -35,7 +35,7 @@ object Notificacoes {
                 )
 
     /** Toque abre a encomenda (se o aviso é de uma só) ou o histórico de avisos. */
-    fun mostrar(context: Context, avisoId: Long, titulo: String, texto: String, pacoteId: Long?) {
+    fun mostrar(context: Context, avisoId: Long, titulo: String, texto: String, pacoteId: Long?, arquivavel: Boolean = false) {
         if (!permitidas(context)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -47,15 +47,28 @@ object Notificacoes {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, CANAL)
+        val b = NotificationCompat.Builder(context, CANAL)
             .setSmallIcon(R.drawable.ic_stat_package)
             .setContentTitle(titulo)
             .setContentText(texto)
             .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
-            .setColor(0xFF6200EE.toInt())
+            .setColor(0xFF00A396.toInt())
             .setContentIntent(pending)
             .setAutoCancel(true)
-            .build()
+        if (arquivavel && pacoteId != null) {
+            // Entregue: arquiva direto da notificação.
+            val arquivar = Intent(context, ArquivarReceiver::class.java)
+                .putExtra(ArquivarReceiver.EXTRA_PACOTE, pacoteId)
+                .putExtra(ArquivarReceiver.EXTRA_NOTIFICACAO, avisoId.toInt())
+            val pendingArquivar = PendingIntent.getBroadcast(
+                context,
+                avisoId.toInt(),
+                arquivar,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(R.drawable.ic_stat_package, "Arquivar", pendingArquivar)
+        }
+        val n = b.build()
         try {
             NotificationManagerCompat.from(context).notify(avisoId.toInt(), n)
         } catch (_: SecurityException) {

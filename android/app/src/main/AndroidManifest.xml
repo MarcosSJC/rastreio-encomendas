@@ -39,5 +39,21 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Botão "Arquivar" das notificações de entregue. -->
+        <receiver
+            android:name=".work.ArquivarReceiver"
+            android:exported="false" />
+        <!-- Widget "Próximas entregas" da tela inicial. -->
+        <receiver
+            android:name=".widget.EntregasWidgetReceiver"
+            android:label="@string/widget_nome"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_entregas" />
+        </receiver>
     </application>
 </manifest>

@@ -4,4 +4,6 @@
     <string name="canal_avisos">Avisos de encomendas</string>
     <string name="canal_avisos_descricao">Novidades no rastreio das suas compras</string>
     <string name="compartilhar_rotulo">Rastrear encomenda</string>
+    <string name="widget_nome">Próximas entregas</string>
+    <string name="widget_descricao">O que está a caminho, com o que chega primeiro no topo</string>
 </resources>

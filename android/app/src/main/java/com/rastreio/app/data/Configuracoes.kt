@@ -23,6 +23,13 @@ enum class Tema(val texto: String) {
     ESCURO("Escuro"),
 }
 
+/** Quais novidades viram aviso (notificação e Telegram). */
+enum class NivelAvisos(val texto: String, val detalhe: String) {
+    TODAS("Todas as atualizações", "Cada movimentação de cada pedido"),
+    IMPORTANTES("Só o importante", "Saiu para entrega, entregue, pronto para retirar e problemas"),
+    ENTREGAS("Somente entregas", "Só quando a compra é entregue"),
+}
+
 /** Ordem da lista (as colunas do app de Windows). */
 enum class Ordem(val texto: String) {
     ATUALIZACAO("Última atualização"),
@@ -35,7 +42,7 @@ enum class Ordem(val texto: String) {
 
 data class Config(
     val intervaloMinutos: Int = 60,
-    val avisarSoEntregas: Boolean = false,
+    val avisos: NivelAvisos = NivelAvisos.TODAS,
     val notificacoes: Boolean = true,
     val telegramAtivo: Boolean = false,
     val telegramToken: String = "",
@@ -78,6 +85,7 @@ class ConfiguracoesRepository(context: Context) {
     private object K {
         val INTERVALO = intPreferencesKey("intervalo_minutos")
         val SO_ENTREGAS = booleanPreferencesKey("avisar_so_entregas")
+        val NIVEL = stringPreferencesKey("avisos_nivel")
         val NOTIFICACOES = booleanPreferencesKey("notificacoes")
         val TG_ATIVO = booleanPreferencesKey("telegram_ativo")
         val TG_TOKEN = stringPreferencesKey("telegram_token")
@@ -99,7 +107,9 @@ class ConfiguracoesRepository(context: Context) {
         .map { p ->
             Config(
                 intervaloMinutos = p[K.INTERVALO] ?: 60,
-                avisarSoEntregas = p[K.SO_ENTREGAS] ?: false,
+                // Antes era só "Somente entregas" (sim/não).
+                avisos = NivelAvisos.entries.firstOrNull { it.name == p[K.NIVEL] }
+                    ?: if (p[K.SO_ENTREGAS] == true) NivelAvisos.ENTREGAS else NivelAvisos.TODAS,
                 notificacoes = p[K.NOTIFICACOES] ?: true,
                 telegramAtivo = p[K.TG_ATIVO] ?: false,
                 telegramToken = p[K.TG_TOKEN] ?: "",
@@ -120,7 +130,7 @@ class ConfiguracoesRepository(context: Context) {
     suspend fun atual(): Config = config.first()
 
     suspend fun intervalo(min: Int) = store.edit { it[K.INTERVALO] = min }
-    suspend fun avisarSoEntregas(v: Boolean) = store.edit { it[K.SO_ENTREGAS] = v }
+    suspend fun avisos(v: NivelAvisos) = store.edit { it[K.NIVEL] = v.name }
     suspend fun notificacoes(v: Boolean) = store.edit { it[K.NOTIFICACOES] = v }
     suspend fun tema(v: Tema) = store.edit { it[K.TEMA] = v.name }
     suspend fun coresDoSistema(v: Boolean) = store.edit { it[K.CORES] = v }

@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.glance.appwidget)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 

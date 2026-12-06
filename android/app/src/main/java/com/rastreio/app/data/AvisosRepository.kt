@@ -18,12 +18,12 @@ class AvisosRepository(
     val todos = dao.observarTodos()
     val naoLidos = dao.observarNaoLidos()
 
-    suspend fun avisar(titulo: String, texto: String, pacotes: List<Long>) {
+    suspend fun avisar(titulo: String, texto: String, pacotes: List<Long>, arquivavel: Boolean = false) {
         val refs = if (pacotes.isEmpty()) "" else pacotes.joinToString(",", prefix = ",", postfix = ",")
         val id = dao.inserir(AvisoEntity(quando = System.currentTimeMillis(), titulo = titulo, texto = texto, refs = refs))
         dao.limitar()
         val c = config.atual()
-        if (c.notificacoes) Notificacoes.mostrar(context, id, titulo, texto, pacotes.singleOrNull())
+        if (c.notificacoes) Notificacoes.mostrar(context, id, titulo, texto, pacotes.singleOrNull(), arquivavel)
         if (c.telegramPronto) {
             // Não segura a atualização esperando o Telegram.
             escopo.launch { Telegram.enviarNaFila(c.telegramToken, c.telegramChat, "$titulo\n$texto") }

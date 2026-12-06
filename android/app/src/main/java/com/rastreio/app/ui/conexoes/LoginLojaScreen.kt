@@ -60,6 +60,8 @@ fun LoginLojaScreen(loja: Loja, aoVoltar: () -> Unit) {
     var conectado by remember { mutableStateOf(false) }
     var carregando by remember { mutableStateOf(true) }
     var podeVoltar by remember { mutableStateOf(false) }
+    /** Tentou "Entrar com Google" no Rastreaê: o Google recusa dentro de apps. */
+    var googleBloqueado by remember { mutableStateOf(false) }
     /** Janela aberta pelo site (o login da Samsung Account abre numa). */
     var janela by remember { mutableStateOf<WebView?>(null) }
 
@@ -90,6 +92,12 @@ fun LoginLojaScreen(loja: Loja, aoVoltar: () -> Unit) {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 carregando = true
+                // O Google mostra "navegador não seguro" e não deixa seguir: volta e explica.
+                if (loja.aviso != null && Uri.parse(url.orEmpty()).host.orEmpty().endsWith("accounts.google.com")) {
+                    googleBloqueado = true
+                    view.stopLoading()
+                    view.loadUrl(loja.pagina)
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -169,6 +177,11 @@ fun LoginLojaScreen(loja: Loja, aoVoltar: () -> Unit) {
             Text(
                 if (conectado) {
                     "✔ Conectado! Buscando seus pedidos…"
+                } else if (googleBloqueado) {
+                    "⚠ O Google não permite entrar com a conta Google dentro de apps. " +
+                        "Entre com e-mail e senha (se a sua conta só tem Google, crie uma senha no site do ${loja.nome} pelo navegador)."
+                } else if (loja.aviso != null) {
+                    "Entre na sua conta da ${loja.nome}. ${loja.aviso} Sua senha vai direto para o site."
                 } else {
                     "Entre na sua conta ${if (loja == Loja.PORTARIA) "do CPRO" else "da ${loja.nome}"} com e-mail e senha. " +
                         "Sua senha vai direto para o site — o app não vê nem guarda a senha."
@@ -177,7 +190,13 @@ fun LoginLojaScreen(loja: Loja, aoVoltar: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (conectado) MaterialTheme.colorScheme.secondary else extras.barra)
+                    .background(
+                        when {
+                            conectado -> MaterialTheme.colorScheme.secondary
+                            googleBloqueado -> Color(0xFFB3261E)
+                            else -> extras.barra
+                        },
+                    )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
             if (carregando) LinearProgressIndicator(Modifier.fillMaxWidth())

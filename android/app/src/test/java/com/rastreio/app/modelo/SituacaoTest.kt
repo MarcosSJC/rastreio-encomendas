@@ -31,6 +31,18 @@ class SituacaoTest {
     }
 
     @Test
+    fun nivelDeAvisos() {
+        val imp = com.rastreio.app.data.NivelAvisos.IMPORTANTES
+        assertTrue(imp.inclui(p("Pedido saiu para entrega")))
+        assertTrue(imp.inclui(p("Pedido entregue")))
+        assertTrue(imp.inclui(p("Devolvida ao remetente")))
+        assertFalse(imp.inclui(p("Objeto em transferência - por favor aguarde")))
+        assertFalse(imp.inclui(p("Faturado")))
+        assertFalse(com.rastreio.app.data.NivelAvisos.ENTREGAS.inclui(p("Pedido saiu para entrega")))
+        assertTrue(com.rastreio.app.data.NivelAvisos.TODAS.inclui(p("Faturado")))
+    }
+
+    @Test
     fun regrasDeEntregueEArquivar() {
         assertTrue(p("Pedido entregue").entregue)
         assertTrue(p("Entregue ao destinatário").entregue)

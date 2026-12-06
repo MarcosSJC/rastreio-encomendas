@@ -134,6 +134,11 @@ private fun LinhaLoja(loja: Loja, conectada: Boolean, aoConectar: () -> Unit, ao
                 style = MaterialTheme.typography.bodySmall,
                 color = if (conectada) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!conectada) {
+                loja.aviso?.let {
+                    Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
         if (conectada) {
             OutlinedButton(onClick = aoDesconectar) { Text("Desconectar") }

@@ -1,5 +1,6 @@
 package com.rastreio.app.ui.configuracoes
 
+import com.rastreio.app.data.NivelAvisos
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -115,8 +116,9 @@ fun ConfiguracoesScreen(aoVoltar: () -> Unit) {
             Secao("Avisos") {
                 Text("Ser avisado de", style = MaterialTheme.typography.bodyMedium)
                 Column(Modifier.selectableGroup()) {
-                    Opcao("Todas as atualizações", !c.avisarSoEntregas) { escopo.launch { repo.avisarSoEntregas(false) } }
-                    Opcao("Somente entregas", c.avisarSoEntregas) { escopo.launch { repo.avisarSoEntregas(true) } }
+                    NivelAvisos.entries.forEach { n ->
+                        Opcao(n.texto, c.avisos == n, n.detalhe) { escopo.launch { repo.avisos(n) } }
+                    }
                 }
                 Chave("Notificações no celular", c.notificacoes) { escopo.launch { repo.notificacoes(it) } }
             }
@@ -231,7 +233,7 @@ private fun Secao(titulo: String, conteudo: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Opcao(texto: String, selecionada: Boolean, aoEscolher: () -> Unit) {
+private fun Opcao(texto: String, selecionada: Boolean, detalhe: String? = null, aoEscolher: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -241,7 +243,12 @@ private fun Opcao(texto: String, selecionada: Boolean, aoEscolher: () -> Unit) {
     ) {
         RadioButton(selected = selecionada, onClick = null)
         Spacer(Modifier.width(12.dp))
-        Text(texto)
+        Column {
+            Text(texto)
+            if (detalhe != null) {
+                Text(detalhe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

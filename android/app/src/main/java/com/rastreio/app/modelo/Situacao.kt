@@ -65,3 +65,10 @@ val PacoteEntity.etapa: Etapa
             else -> Etapa.TRANSITO
         }
     }
+
+/** A novidade deste pedido vira aviso no nível escolhido? */
+fun com.rastreio.app.data.NivelAvisos.inclui(p: PacoteEntity): Boolean = when (this) {
+    com.rastreio.app.data.NivelAvisos.TODAS -> true
+    com.rastreio.app.data.NivelAvisos.IMPORTANTES -> p.etapa in setOf(Etapa.ENTREGUE, Etapa.SAIU, Etapa.RETIRAR, Etapa.PROBLEMA)
+    com.rastreio.app.data.NivelAvisos.ENTREGAS -> p.entregue
+}
