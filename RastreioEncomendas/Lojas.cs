@@ -11,6 +11,7 @@ internal static class Lojas
   {
     ["Shopee"] = new (Color.FromArgb (0xEE, 0x4D, 0x2D), Color.White, "S"),
     [MercadoLivre.Transportadora] = new (Color.FromArgb (0xFF, 0xE6, 0x00), Color.FromArgb (0x2D, 0x32, 0x77), "ML"),
+    [Samsung.Transportadora] = new (Color.FromArgb (0x14, 0x28, 0xA0), Color.White, "S"),
     ["Correios"] = new (Color.FromArgb (0xFF, 0xD4, 0x00), Color.FromArgb (0x00, 0x4B, 0x8D), "C"),
     ["AliExpress"] = new (Color.FromArgb (0xE6, 0x2E, 0x04), Color.White, "A"),
     ["Amazon"] = new (Color.FromArgb (0x23, 0x2F, 0x3E), Color.FromArgb (0xFF, 0x99, 0x00), "a"),

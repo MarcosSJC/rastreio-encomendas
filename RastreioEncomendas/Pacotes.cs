@@ -18,8 +18,35 @@ internal sealed class Pacote
   /// <summary>Dia da compra (Mercado Livre: página do pedido; Shopee: primeiro evento do rastreio).</summary>
   public DateTime? DataCompra { get; set; }
 
-  /// <summary>Link da página do pedido (Mercado Livre).</summary>
+  /// <summary>Link da página do pedido (Mercado Livre, Samsung).</summary>
   public string? Link { get; set; }
+
+  /// <summary>Previsão de entrega como a loja escreve (Mercado Livre: "Chegará amanhã").</summary>
+  public string? Previsao { get; set; }
+
+  /// <summary>Previsão de entrega em datas (um dia, ou "entre" início e fim).</summary>
+  public DateTime? PrevisaoInicio { get; set; }
+
+  public DateTime? PrevisaoFim { get; set; }
+
+  /// <summary>Texto da coluna "Previsão de entrega".</summary>
+  public string TextoPrevisao
+  {
+    get
+    {
+      if (Entregue)
+        return "";
+      if (PrevisaoInicio is { } i)
+        return PrevisaoFim is { } f && f.Date != i.Date
+            ? (i.Month == f.Month ? $"{i:dd} a {f:dd/MM/yyyy}" : $"{i:dd/MM} a {f:dd/MM/yyyy}")
+            : $"{i:dd/MM/yyyy}";
+      var t = Previsao?.Trim () ?? "";
+      return t.StartsWith ("Chegará ", StringComparison.OrdinalIgnoreCase) ? t[8..] : t;
+    }
+  }
+
+  /// <summary>Chave usada na consulta quando ela não é o próprio código (Samsung: TRACKING_NO do link).</summary>
+  public string? Chave { get; set; }
 
   /// <summary>Arquivada pelo usuário: some da lista (a não ser com "Mostrar arquivados").</summary>
   public bool Arquivado { get; set; }

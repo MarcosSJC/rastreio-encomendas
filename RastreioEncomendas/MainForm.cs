@@ -7,8 +7,14 @@ internal sealed class MainForm : Form
   private readonly TextBox _codigo = new ();
   private readonly TextBox _apelido = new ();
   private readonly Button _adicionar = new ();
-  private readonly ListView _lista = new ();
-  private readonly ListView _historico = new ();
+  private readonly ListaView _lista = new ();
+  private readonly ListaView _historico = new ();
+
+  /// <summary>Listas cujas colunas ele já ajustou: aí a coluna Status para de ocupar o resto sozinha.</summary>
+  private readonly HashSet<ListView> _colunasManuais = new ();
+  private readonly Dictionary<ListView, int[]> _largurasPadrao = new ();
+  private readonly System.Windows.Forms.Timer _salvarColunas = new () { Interval = 600 };
+  private bool _ajustandoColunas;
   private readonly Label _tituloHistorico = new ();
   private readonly Button _atualizar = new ();
   private readonly Button _remover = new ();
@@ -18,7 +24,7 @@ internal sealed class MainForm : Form
   private readonly CheckBox _mostrarArquivados = new ();
 
   // Colunas da lista de cima
-  private const int ColLoja = 0, ColApelido = 1, ColCodigo = 2, ColStatus = 3, ColAtualizacao = 4, ColCompra = 5, ColTempo = 6;
+  private const int ColLoja = 0, ColApelido = 1, ColCodigo = 2, ColStatus = 3, ColPrevisao = 4, ColAtualizacao = 5, ColCompra = 6, ColTempo = 7;
 
   /// <summary>Filtro ativo por coluna (valor exato da célula).</summary>
   private readonly Dictionary<int, string> _filtros = new ();
@@ -38,7 +44,7 @@ internal sealed class MainForm : Form
   private readonly Configuracoes _config = Configuracoes.Carregar ();
   private bool _escondidoNoInicio;
 
-  /// <summary>Compras que acabaram de ser entregues e ainda não perguntei se quer arquivar.</summary>
+  /// <summary>Compras entregues (não arquivadas) esperando a pergunta "Quer arquivar?".</summary>
   private readonly List<Pacote> _entreguesParaPerguntar = new ();
   private bool _perguntando;
   private bool _atualizando;
@@ -56,7 +62,7 @@ internal sealed class MainForm : Form
     Font = new Font ("Segoe UI", 10f);
     ForeColor = Theme.OnSurface;
     AutoScaleMode = AutoScaleMode.None;
-    ClientSize = new Size (Px (1300), Px (680));
+    ClientSize = new Size (Px (1420), Px (680));
     MinimumSize = new Size (Px (700), Px (480));
     StartPosition = FormStartPosition.CenterScreen;
     DoubleBuffered = true;
@@ -123,6 +129,7 @@ internal sealed class MainForm : Form
       WindowState = FormWindowState.Normal;
     Activate ();
     BringToFront ();
+    AjustarColunas ();
     BeginInvoke (PerguntarArquivarEntregues);
   }
 
@@ -231,7 +238,7 @@ internal sealed class MainForm : Form
     add.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 45));
     add.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 55));
     add.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
-    _codigo.PlaceholderText = "Código de rastreio (ex.: BR123456789012A)";
+    _codigo.PlaceholderText = "Código da Shopee (ex.: BR123456789012A) ou link de rastreio da Samsung";
     _codigo.CharacterCasing = CharacterCasing.Upper;
     _codigo.Dock = DockStyle.Fill;
     _codigo.Margin = new Padding (0, 2, 8, 2);
@@ -258,6 +265,7 @@ internal sealed class MainForm : Form
     _lista.Columns.Add ("Apelido", Px (190));
     _lista.Columns.Add ("Código", Px (180));
     _lista.Columns.Add ("Status atual", Px (300));
+    _lista.Columns.Add ("Previsão de entrega", Px (175));
     _lista.Columns.Add ("Última atualização", Px (178));
     _lista.Columns.Add ("Data da compra", Px (155));
     _lista.Columns.Add ("Tempo decorrido", Px (165));
@@ -270,6 +278,19 @@ internal sealed class MainForm : Form
     };
     _lista.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Remover (); };
     _lista.ColumnClick += (_, e) => MostrarMenuFiltro (e.Column);
+    // A largura certa só existe depois que a janela aparece (pode começar escondida).
+    _lista.ClientSizeChanged += (_, _) => AjustarColunas ();
+    _lista.DivisoriaDuploClique += c => CaberTexto (_lista, c);
+    _historico.DivisoriaDuploClique += c => CaberTexto (_historico, c);
+    _lista.ColumnWidthChanged += (_, _) => ColunaArrastada (_lista);
+    _historico.ColumnWidthChanged += (_, _) => ColunaArrastada (_historico);
+    // Arrastar o título para os lados troca a ordem das colunas.
+    _lista.AllowColumnReorder = true;
+    _historico.AllowColumnReorder = true;
+    _lista.ColumnReordered += (_, _) => _salvarColunas.Start ();
+    _historico.ColumnReordered += (_, _) => _salvarColunas.Start ();
+    _salvarColunas.Tick += (_, _) => { _salvarColunas.Stop (); SalvarColunas (); };
+    _historico.ClientSizeChanged += (_, _) => AjustarColunas ();
     _lista.MouseUp += (_, e) =>
     {
       // Botão direito numa compra: Arquivar / Excluir.
@@ -294,6 +315,7 @@ internal sealed class MainForm : Form
     ConfigurarLista (_historico);
     _historico.Columns.Add ("Data", Px (100));
     _historico.Columns.Add ("Status", Px (640));
+    RestaurarColunas ();
     raiz.Controls.Add (_historico);
 
     // opções
@@ -510,7 +532,130 @@ internal sealed class MainForm : Form
 
   private void AjustarColunas ()
   {
-    if (_lista.Columns.Count == 7)
+    _ajustandoColunas = true;
+    try
+    {
+      AjustarColunasSemAviso ();
+    }
+    finally
+    {
+      _ajustandoColunas = false;
+    }
+  }
+
+  /// <summary>Duplo clique na divisória: largura para caber o texto inteiro (título e todas as linhas).</summary>
+  private void CaberTexto (ListView lv, int coluna)
+  {
+    if (coluna < 0 || coluna >= lv.Columns.Count)
+      return;
+    using var negrito = new Font (lv.Font, FontStyle.Bold);
+    var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+    var titulo = TextRenderer.MeasureText (lv.Columns[coluna].Text, negrito, Size.Empty, flags).Width
+                 + (lv == _lista ? Px (16) + 4 : 0) + 12;
+    var maior = titulo;
+    foreach (ListViewItem item in lv.Items)
+    {
+      var texto = coluna < item.SubItems.Count ? item.SubItems[coluna].Text : "";
+      var w = TextRenderer.MeasureText (texto, lv.Font, Size.Empty, flags).Width + 14;
+      if (lv == _lista && coluna == ColLoja)
+        w += Math.Min (lv.Font.Height + Px (8), Px (24)) + Px (7);
+      maior = Math.Max (maior, w);
+    }
+    _colunasManuais.Add (lv);
+    _ajustandoColunas = true;
+    try
+    {
+      lv.Columns[coluna].Width = maior;
+    }
+    finally
+    {
+      _ajustandoColunas = false;
+    }
+    _salvarColunas.Start ();
+  }
+
+  /// <summary>Ele arrastou uma divisória: respeita a largura que ele quiser (até esconder a coluna).</summary>
+  private void ColunaArrastada (ListView lv)
+  {
+    if (_ajustandoColunas)
+      return;
+    _colunasManuais.Add (lv);
+    _salvarColunas.Start ();
+  }
+
+  private static string NomeLista (ListView lv, ListView lista) => lv == lista ? "lista" : "historico";
+
+  private void SalvarColunas ()
+  {
+    foreach (var lv in new ListView[] { _lista, _historico })
+    {
+      var nome = NomeLista (lv, _lista);
+      if (_colunasManuais.Contains (lv))
+        _config.LargurasColunas[nome] = lv.Columns.Cast<ColumnHeader> ().Select (c => (int)Math.Round (c.Width * 96.0 / DeviceDpi)).ToArray ();
+      else
+        _config.LargurasColunas.Remove (nome);
+      var ordem = lv.Columns.Cast<ColumnHeader> ().Select (c => c.DisplayIndex).ToArray ();
+      if (ordem.Select ((d, i) => d == i).All (x => x))
+        _config.OrdemColunas.Remove (nome);
+      else
+        _config.OrdemColunas[nome] = ordem;
+    }
+    _config.Salvar ();
+  }
+
+  /// <summary>Volta larguras e ordem que ele guardou da última vez.</summary>
+  private void RestaurarColunas ()
+  {
+    foreach (var lv in new ListView[] { _lista, _historico })
+    {
+      _largurasPadrao[lv] = lv.Columns.Cast<ColumnHeader> ().Select (c => c.Width).ToArray ();
+      var nome = NomeLista (lv, _lista);
+      _ajustandoColunas = true;
+      try
+      {
+        if (_config.LargurasColunas.TryGetValue (nome, out var larguras) && larguras.Length == lv.Columns.Count)
+        {
+          for (var i = 0; i < larguras.Length; i++)
+            lv.Columns[i].Width = Px (Math.Max (0, larguras[i]));
+          _colunasManuais.Add (lv);
+        }
+        if (_config.OrdemColunas.TryGetValue (nome, out var ordem) && ordem.Length == lv.Columns.Count
+            && ordem.OrderBy (x => x).SequenceEqual (Enumerable.Range (0, ordem.Length)))
+          for (var i = 0; i < ordem.Length; i++)
+            lv.Columns[i].DisplayIndex = ordem[i];
+      }
+      finally
+      {
+        _ajustandoColunas = false;
+      }
+    }
+  }
+
+  /// <summary>Menu do título: tamanhos e ordem originais.</summary>
+  private void ColunasPadrao (ListView lv)
+  {
+    _ajustandoColunas = true;
+    try
+    {
+      if (_largurasPadrao.TryGetValue (lv, out var larguras))
+        for (var i = 0; i < larguras.Length && i < lv.Columns.Count; i++)
+          lv.Columns[i].Width = larguras[i];
+      for (var i = 0; i < lv.Columns.Count; i++)
+        lv.Columns[i].DisplayIndex = i;
+    }
+    finally
+    {
+      _ajustandoColunas = false;
+    }
+    _colunasManuais.Remove (lv);
+    AjustarColunas ();
+    SalvarColunas ();
+    lv.Invalidate ();
+  }
+
+  private void AjustarColunasSemAviso ()
+  {
+    if (_lista.Columns.Count == 8 && !_colunasManuais.Contains (_lista))
     {
       // A coluna "Status atual" ocupa o espaço que sobra.
       var resto = _lista.ClientSize.Width;
@@ -521,7 +666,7 @@ internal sealed class MainForm : Form
       if (_lista.Columns[ColStatus].Width != largura)
         _lista.Columns[ColStatus].Width = largura;
     }
-    if (_historico.Columns.Count == 2)
+    if (_historico.Columns.Count == 2 && !_colunasManuais.Contains (_historico))
     {
       var largura = Math.Max (Px (200), _historico.ClientSize.Width - _historico.Columns[0].Width);
       if (_historico.Columns[1].Width != largura)
@@ -536,12 +681,16 @@ internal sealed class MainForm : Form
   {
     var ultimo = p.Eventos.FirstOrDefault ();
     var texto = p.Erro ?? ultimo?.Descricao ?? "Consultando…";
+    // A previsão tem coluna própria: tira ela do fim do status ("A caminho — Chegará amanhã").
+    if (p.Erro is null && p.Previsao is { Length: > 0 } prev && texto.EndsWith (" — " + prev, StringComparison.Ordinal))
+      texto = texto[..^(prev.Length + 3)];
     return new[]
     {
       p.Transportadora,
       string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
       p.Codigo,
       (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
+      p.TextoPrevisao,
       ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
       p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
       DiasPassados (p)
@@ -553,6 +702,7 @@ internal sealed class MainForm : Form
   {
     ColAtualizacao => p.Eventos.FirstOrDefault ()?.Quando ?? DateTime.MinValue,
     ColCompra => p.DataCompra ?? DateTime.MinValue,
+    ColPrevisao => p.Entregue ? DateTime.MaxValue : p.PrevisaoInicio ?? DateTime.MaxValue,
     ColTempo => p.DataCompra is { } c ? ((p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today) - c.Date).Days : -1,
     _ => Celulas (p)[coluna]
   };
@@ -628,6 +778,8 @@ internal sealed class MainForm : Form
       menu.Items.Add (new ToolStripSeparator ());
       menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtros.Clear (); PreencherLista (); _lista.Invalidate (); });
     }
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => { ColunasPadrao (_lista); ColunasPadrao (_historico); });
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
     menu.Show (Cursor.Position);
   }
@@ -656,7 +808,7 @@ internal sealed class MainForm : Form
   {
     var menu = new ContextMenuStrip ();
     if (p.Link is { } link)
-      menu.Items.Add ("Abrir no Mercado Livre", null,
+      menu.Items.Add ("Abrir página do pedido", null,
           (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true }));
     menu.Items.Add (p.Arquivado ? "Desarquivar" : "Arquivar", null, (_, _) => Arquivar (p, !p.Arquivado));
     menu.Items.Add ("Excluir", null, (_, _) => Remover ());
@@ -723,12 +875,25 @@ internal sealed class MainForm : Form
       _codigo.Focus ();
       return;
     }
-    if (_pacotes.Any (p => p.Codigo == codigo))
+    var pacote = new Pacote { Codigo = codigo, Apelido = _apelido.Text.Trim () };
+    if (Samsung.ChaveDoLink (codigo) is { } chave)
     {
-      _status.Text = "Esse código já está na lista.";
+      // Link "Acompanhe seu pedido" da loja Samsung: o código de verdade vem na primeira consulta.
+      pacote.Transportadora = Samsung.Transportadora;
+      pacote.Chave = chave;
+      pacote.Codigo = "Samsung";
+      pacote.Link = Samsung.LinkDaChave (chave);
+    }
+    else if (codigo.StartsWith ("http", StringComparison.OrdinalIgnoreCase))
+    {
+      _status.Text = "Ainda não reconheço esse link — por enquanto: código da Shopee ou link de rastreio da Samsung.";
       return;
     }
-    var pacote = new Pacote { Codigo = codigo, Apelido = _apelido.Text.Trim () };
+    if (_pacotes.Any (p => p.Codigo == codigo || (pacote.Chave is not null && p.Chave == pacote.Chave)))
+    {
+      _status.Text = "Essa encomenda já está na lista.";
+      return;
+    }
     _pacotes.Insert (0, pacote);
     _codigo.Clear ();
     _apelido.Clear ();
@@ -770,7 +935,6 @@ internal sealed class MainForm : Form
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
-    var aCaminhoAntes = _pacotes.Where (p => !p.Entregue && !p.Arquivado).ToList ();
     foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
@@ -781,8 +945,8 @@ internal sealed class MainForm : Form
     _atualizar.Enabled = true;
     _atualizando = false;
 
-    // Entregues nesta atualização: perguntar se quer arquivar.
-    var novas = aCaminhoAntes.Where (p => p.Entregue && !p.Arquivado && _pacotes.Contains (p) && !_entreguesParaPerguntar.Contains (p)).ToList ();
+    // Toda atualização: perguntar de novo pelas entregues que ainda não foram arquivadas.
+    var novas = _pacotes.Where (p => p.Entregue && !p.Arquivado && !_entreguesParaPerguntar.Contains (p)).ToList ();
     if (novas.Count == 0)
       return;
     _entreguesParaPerguntar.AddRange (novas);
@@ -867,6 +1031,8 @@ internal sealed class MainForm : Form
       if (texto.Length > 0 && (p.Eventos.Count == 0 || p.Eventos[0].Descricao != texto))
         p.Eventos.Insert (0, new Evento (agora, texto));
       p.Link = c.Link ?? p.Link;
+      p.Previsao = c.Previsao;
+      (p.PrevisaoInicio, p.PrevisaoFim) = MercadoLivre.LerPrevisao (c.Previsao, agora);
       p.Finalizado = false;
       p.Erro = null;
       p.ConsultadoEm = agora;
@@ -899,17 +1065,29 @@ internal sealed class MainForm : Form
   {
     try
     {
-      p.Eventos = await Shopee.ConsultarAsync (p.Codigo);
+      if (p.Transportadora == Samsung.Transportadora && p.Chave is { } chave)
+      {
+        var r = await Samsung.ConsultarAsync (chave);
+        p.Eventos = r.Eventos;
+        p.Finalizado = r.Entregue;
+        p.PrevisaoInicio = p.PrevisaoFim = r.Previsao;
+        if (r.Codigo is { Length: > 0 } codigo)
+          p.Codigo = codigo;
+        if (string.IsNullOrWhiteSpace (p.Apelido) && r.Produto is { } produto)
+          p.Apelido = produto;
+      }
+      else
+        p.Eventos = await Shopee.ConsultarAsync (p.Codigo);
       p.DataCompra ??= p.Eventos[^1].Quando.Date; // primeiro evento = pedido criado
       p.Erro = null;
     }
     catch (HttpRequestException)
     {
-      p.Erro = "Sem conexão com a Shopee — tento de novo depois.";
+      p.Erro = $"Sem conexão com a {p.Transportadora} — tento de novo depois.";
     }
     catch (TaskCanceledException)
     {
-      p.Erro = "A Shopee não respondeu — tento de novo depois.";
+      p.Erro = $"A {p.Transportadora} não respondeu — tento de novo depois.";
     }
     catch (Exception ex)
     {

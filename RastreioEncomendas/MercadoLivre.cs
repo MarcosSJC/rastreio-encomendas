@@ -86,6 +86,63 @@ internal static class MercadoLivre
   private static readonly string[] Meses =
     { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
 
+  private static readonly string[] DiasDaSemana = { "domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado" };
+
+  /// <summary>
+  ///     Transforma a previsão do Mercado Livre em datas: "Chegará hoje", "amanhã", "na sexta-feira",
+  ///     "dia 9 de dezembro", "entre 8 e 9 de dezembro", "entre 30 de dezembro e 2 de janeiro".
+  /// </summary>
+  internal static (DateTime? Inicio, DateTime? Fim) LerPrevisao (string? texto, DateTime hoje)
+  {
+    if (string.IsNullOrWhiteSpace (texto))
+      return (null, null);
+    var t = texto.ToLowerInvariant ();
+    var meses = string.Join ("|", Meses);
+    var opc = System.Text.RegularExpressions.RegexOptions.IgnoreCase;
+
+    var m = System.Text.RegularExpressions.Regex.Match (t, $@"\b(\d{{1,2}})(?: de ({meses}))? (?:e|a) (\d{{1,2}}) de ({meses})", opc);
+    if (m.Success)
+    {
+      var fim = Data (int.Parse (m.Groups[3].Value), m.Groups[4].Value, hoje);
+      var inicio = Data (int.Parse (m.Groups[1].Value), m.Groups[2].Success ? m.Groups[2].Value : m.Groups[4].Value, hoje);
+      if (inicio is { } i && fim is { } f && i > f)
+        inicio = i.AddYears (-1) >= hoje.AddDays (-7) ? i.AddYears (-1) : i;
+      return (inicio, fim);
+    }
+    m = System.Text.RegularExpressions.Regex.Match (t, $@"\b(\d{{1,2}}) de ({meses})", opc);
+    if (m.Success && Data (int.Parse (m.Groups[1].Value), m.Groups[2].Value, hoje) is { } dia)
+      return (dia, dia);
+    if (t.Contains ("hoje"))
+      return (hoje.Date, hoje.Date);
+    if (t.Contains ("amanhã"))
+      return (hoje.Date.AddDays (1), hoje.Date.AddDays (1));
+    for (var d = 0; d < 7; d++)
+      if (System.Text.RegularExpressions.Regex.IsMatch (t, $@"\b{DiasDaSemana[d]}\b"))
+      {
+        var dias = ((d - (int)hoje.DayOfWeek) + 7) % 7;
+        var data = hoje.Date.AddDays (dias == 0 ? 7 : dias);
+        return (data, data);
+      }
+    return (null, null);
+  }
+
+  /// <summary>Dia/mês sem ano: o ano que deixa a data mais perto de hoje (previsões são sempre próximas).</summary>
+  private static DateTime? Data (int dia, string mes, DateTime hoje)
+  {
+    var n = Array.IndexOf (Meses, mes.ToLowerInvariant ()) + 1;
+    if (n < 1)
+      return null;
+    DateTime? melhor = null;
+    foreach (var ano in new[] { hoje.Year - 1, hoje.Year, hoje.Year + 1 })
+      if (dia >= 1 && dia <= DateTime.DaysInMonth (ano, n))
+      {
+        var d = new DateTime (ano, n, dia);
+        if (melhor is null || Math.Abs ((d - hoje).TotalDays) < Math.Abs ((melhor.Value - hoje).TotalDays))
+          melhor = d;
+      }
+    return melhor;
+  }
+
   /// <summary>
   ///     Acha a data da compra no texto da página do pedido: a primeira data ("5 de dezembro") depois de
   ///     "Detalhe da compra" (aparece no pagamento e em "Detalhes da transação").

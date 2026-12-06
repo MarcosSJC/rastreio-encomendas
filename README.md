@@ -3,11 +3,12 @@
 App para Windows que acompanha suas encomendas.
 
 - Shopee (SPX Brasil): cole o código, dê um apelido e veja o histórico completo.
+- Samsung: cole o link "Acompanhe seu pedido" do e-mail da loja Samsung no campo do código.
 - Mercado Livre: botão "Conectar Mercado Livre" abre o site oficial num navegador interno (WebView2); depois do login, as compras em andamento entram sozinhas na lista. A senha vai só para o Mercado Livre.
-- Colunas: Loja (com o logo), Apelido, Código, Status atual, Última atualização, Data da compra e Tempo decorrido (até a entrega).
-- Clique no título de uma coluna para ordenar ou filtrar por um valor dela (dá para combinar filtros).
+- Colunas: Loja (com o logo), Apelido, Código, Status atual, Previsão de entrega, Última atualização, Data da compra e Tempo decorrido (até a entrega).
+- Clique no título de uma coluna para ordenar ou filtrar por um valor dela (dá para combinar filtros). Arraste o título para trocar a ordem; duplo clique na divisória ajusta a largura ao texto. Larguras e ordem ficam salvas.
 - Botão direito numa compra: Arquivar / Desarquivar e Excluir. "Mostrar arquivados" mostra só as arquivadas.
-- Quando uma compra é entregue, o app pergunta se quer arquivá-la (com a janela escondida, avisa perto do relógio e pergunta ao abrir).
+- A cada atualização, o app pergunta se quer arquivar as compras entregues que ainda estão na lista (com a janela escondida, avisa perto do relógio e pergunta ao abrir).
 - Atualiza ao abrir e no intervalo escolhido em "Atualizar a cada" (15 min a 12 h; padrão 1 hora).
 - Fica perto do relógio: o X só esconde a janela; botão direito no ícone → Sair fecha de vez.
 - Opções "Iniciar com o Windows" e "Iniciar minimizado" (config em %APPDATA%\RastreioEncomendas\config.json).
