@@ -12,10 +12,6 @@ internal sealed record EncomendaPortaria (
 {
   /// <summary>Identifica a encomenda entre uma leitura e outra (para avisar só das novas).</summary>
   public string Chave => Recebido.ToString ("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + "|" + Descricao;
-
-  /// <summary>Códigos de rastreio escritos na descrição pela portaria (ex.: "1 PACOTE AMAZON TBR123456789").</summary>
-  public IEnumerable<string> Codigos =>
-      Regex.Matches (Descricao, @"\b[A-Z]{2,4}\d{8,}[A-Z]{0,2}\b|\b\d{10,}\b").Select (m => m.Value);
 }
 
 /// <summary>

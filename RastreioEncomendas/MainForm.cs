@@ -60,8 +60,6 @@ internal sealed class MainForm : Form
   private int _ordemPortaria = -1;
   private bool _ordemPortariaCrescente = true;
 
-  /// <summary>Códigos que a portaria registrou e ainda não foram retirados.</summary>
-  private static HashSet<string> s_naPortaria = new (StringComparer.OrdinalIgnoreCase);
   private TableLayoutPanel? _raiz;
   private bool _mlConectado = MercadoLivre.JaConectou;
   private readonly CheckBox _iniciarComWindows = new ();
@@ -820,7 +818,6 @@ internal sealed class MainForm : Form
     rodape.Controls.Add (conectarMl, 4, 0);
     rodape.Controls.Add (_atualizar, 5, 0);
     raiz.Controls.Add (rodape);
-    AtualizarNaPortaria ();
   }
 
   /// <summary>Botão roxo "Conectar…" quando desconectado; verde-água "Conectado…" quando o login está valendo.</summary>
@@ -1169,7 +1166,7 @@ internal sealed class MainForm : Form
       p.Transportadora,
       string.IsNullOrWhiteSpace (p.Apelido) ? p.Transportadora : p.Apelido,
       p.Codigo,
-      NaPortaria (p) ? "📬 Na portaria — retirar" : (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
+      (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
       p.TextoPrevisao,
       ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
       p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
@@ -2018,7 +2015,6 @@ internal sealed class MainForm : Form
       else if (!_config.PortariaArquivados.Contains (e.Chave))
         _config.PortariaArquivados.Add (e.Chave);
     _config.Salvar ();
-    AtualizarNaPortaria ();
     AtualizarBotaoPortaria ();
     PreencherPortaria ();
     PreencherLista ();
@@ -2045,7 +2041,6 @@ internal sealed class MainForm : Form
     }
     _config.Salvar ();
     Cpro.Salvar (_encomendasPortaria);
-    AtualizarNaPortaria ();
     AtualizarBotaoPortaria ();
     PreencherPortaria ();
     PreencherLista ();
@@ -2082,7 +2077,6 @@ internal sealed class MainForm : Form
           new[] { RefPortaria (r) });
     _encomendasPortaria = lidas;
     Cpro.Salvar (lidas);
-    AtualizarNaPortaria ();
 
     var novas = lidas.Where (e => !e.Retirado && !_config.PortariaAvisados.Contains (e.Chave)).ToList ();
     if (novas.Count > 0)
@@ -2101,14 +2095,6 @@ internal sealed class MainForm : Form
       PreencherPortaria ();
   }
 
-  private void AtualizarNaPortaria () =>
-      s_naPortaria = new HashSet<string> (_encomendasPortaria.Where (e => !e.Retirado && !ArquivadaNaPortaria (e)).SelectMany (e => e.Codigos),
-          StringComparer.OrdinalIgnoreCase);
-
-  private static bool NaPortaria (Pacote p) =>
-      s_naPortaria.Count > 0
-      && (s_naPortaria.Contains (p.Codigo) || (p.Rastreio is { } r && s_naPortaria.Contains (r))
-          || (p.Chave is { } c && s_naPortaria.Contains (c)));
 
   /// <summary>Traz as compras da conta da Shopee com código de rastreio e o histórico de cada uma.</summary>
   private async Task SincronizarShopeeAsync ()
