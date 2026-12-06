@@ -115,7 +115,16 @@ internal sealed class MainForm : Form
     _bandeja.Icon = Icon;
     _bandeja.Text = "Rastreio de Encomendas";
     _bandeja.ContextMenuStrip = menu;
-    _bandeja.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) MostrarJanela (); };
+    // Clique no ícone perto do relógio: mostra o app; se já está na tela, esconde.
+    _bandeja.MouseClick += (_, e) =>
+    {
+      if (e.Button != MouseButtons.Left)
+        return;
+      if (Visible && WindowState != FormWindowState.Minimized)
+        Hide ();
+      else
+        MostrarJanela ();
+    };
     _bandeja.BalloonTipClicked += (_, _) => MostrarJanela ();
     _bandeja.Visible = true;
   }
@@ -378,7 +387,7 @@ internal sealed class MainForm : Form
       // Botão direito numa compra: Arquivar / Excluir.
       if (e.Button != MouseButtons.Right || _lista.HitTest (e.Location).Item is not { } item)
         return;
-      item.Selected = true;
+      SelecionarParaMenu (_lista, item);
       MostrarMenuItem ((Pacote)item.Tag!, e.Location);
     };
     // portaria do condomínio: ocupa o lugar da lista quando o botão "Portaria" é usado
@@ -409,12 +418,14 @@ internal sealed class MainForm : Form
       // Botão direito numa encomenda: Arquivar / Excluir.
       if (e.Button != MouseButtons.Right || _portaria.HitTest (e.Location).Item is not { } item)
         return;
-      item.Selected = true;
-      var enc = (EncomendaPortaria)item.Tag!;
-      var arquivada = _config.PortariaArquivados.Contains (enc.Chave);
+      SelecionarParaMenu (_portaria, item);
+      var sel = EncomendasSelecionadas ();
+      var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
+      // Com várias: "Arquivar" se alguma ainda não está arquivada.
+      var arquivar = sel.Any (x => !_config.PortariaArquivados.Contains (x.Chave));
       var menu = new ContextMenuStrip ();
-      menu.Items.Add (arquivada ? "Desarquivar" : "Arquivar", null, (_, _) => ArquivarNaPortaria (enc, !arquivada));
-      menu.Items.Add ("Excluir", null, (_, _) => ExcluirDaPortaria ());
+      menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
+      menu.Items.Add ("Excluir" + qtd, null, (_, _) => ExcluirDaPortaria ());
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
       menu.Show (_portaria, e.Location);
     };
@@ -699,7 +710,34 @@ internal sealed class MainForm : Form
     lv.Dock = DockStyle.Fill;
     lv.View = View.Details;
     lv.FullRowSelect = true;
-    lv.MultiSelect = false;
+    // Lista de compras e portaria: Ctrl+clique / Shift+clique / Ctrl+setas selecionam várias.
+    lv.MultiSelect = lv == _lista || lv == _portaria;
+    if (lv.MultiSelect)
+      lv.KeyDown += (_, e) =>
+      {
+        // Ctrl+seta soma a linha de cima/baixo à seleção; Ctrl+Page Up/Down soma uma página inteira.
+        if (!e.Control || e.KeyCode is not (Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown)
+            || lv.FocusedItem is not { } atual)
+          return;
+        var passo = 1;
+        if (e.KeyCode is Keys.PageUp or Keys.PageDown)
+        {
+          var altura = atual.Bounds.Height;
+          var topo = lv.TopItem?.Bounds.Top ?? 0;
+          passo = Math.Max (1, altura > 0 ? (lv.ClientSize.Height - topo) / altura - 1 : 10);
+        }
+        var para = e.KeyCode is Keys.Up or Keys.PageUp ? -1 : 1;
+        var fim = Math.Clamp (atual.Index + para * passo, 0, lv.Items.Count - 1);
+        e.Handled = e.SuppressKeyPress = true;
+        if (fim == atual.Index)
+          return;
+        lv.BeginUpdate ();
+        for (var i = atual.Index; i != fim + para; i += para)
+          lv.Items[i].Selected = true;
+        lv.EndUpdate ();
+        lv.Items[fim].Focused = true;
+        lv.Items[fim].EnsureVisible ();
+      };
     lv.HideSelection = false;
     lv.HeaderStyle = lv == _lista || lv == _portaria ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
     lv.BorderStyle = BorderStyle.FixedSingle;
@@ -1052,20 +1090,47 @@ internal sealed class MainForm : Form
     if (p.Link is { } link)
       menu.Items.Add ("Abrir página do pedido", null,
           (_, _) => System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true }));
-    menu.Items.Add (p.Arquivado ? "Desarquivar" : "Arquivar", null, (_, _) => Arquivar (p, !p.Arquivado));
-    menu.Items.Add ("Excluir", null, (_, _) => Remover ());
+    var sel = PacotesSelecionados ();
+    var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
+    // Com várias: "Arquivar" se alguma ainda não está arquivada.
+    var arquivar = sel.Any (x => !x.Arquivado);
+    menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
+    menu.Items.Add ("Excluir" + qtd, null, (_, _) => Remover ());
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
     menu.Show (_lista, onde);
   }
 
-  private void Arquivar (Pacote p, bool arquivar)
+  private void Arquivar (Pacote p, bool arquivar) => Arquivar (new List<Pacote> { p }, arquivar);
+
+  private void Arquivar (List<Pacote> pacotes, bool arquivar)
   {
-    p.Arquivado = arquivar;
+    foreach (var p in pacotes)
+      p.Arquivado = arquivar;
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
+    var nome = pacotes.Count == 1 ? $"\"{NomePacote (pacotes[0])}\"" : $"{pacotes.Count} compras";
     _status.Text = arquivar
-        ? $"\"{(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)}\" arquivado — marque \"Mostrar arquivados\" para ver."
-        : "Compra desarquivada.";
+        ? $"{nome} {(pacotes.Count == 1 ? "arquivado" : "arquivadas")} — marque \"Mostrar arquivados\" para ver."
+        : pacotes.Count == 1 ? "Compra desarquivada." : $"{pacotes.Count} compras desarquivadas.";
+  }
+
+  private static string NomePacote (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
+
+  private List<Pacote> PacotesSelecionados () =>
+      _lista.SelectedItems.Cast<ListViewItem> ().Select (i => i.Tag).OfType<Pacote> ().ToList ();
+
+  private List<EncomendaPortaria> EncomendasSelecionadas () =>
+      _portaria.SelectedItems.Cast<ListViewItem> ().Select (i => i.Tag).OfType<EncomendaPortaria> ().ToList ();
+
+  /// <summary>Botão direito: se a linha já faz parte da seleção, o menu vale para todas; senão, só para ela.</summary>
+  private static void SelecionarParaMenu (ListView lv, ListViewItem item)
+  {
+    if (!item.Selected)
+    {
+      lv.SelectedItems.Clear ();
+      item.Selected = true;
+    }
+    item.Focused = true;
   }
 
   private string TextoIntervalo =>
@@ -1155,33 +1220,37 @@ internal sealed class MainForm : Form
 
   private void Remover ()
   {
-    if (_lista.SelectedItems.Count == 0 || _lista.SelectedItems[0].Tag is not Pacote p)
+    var selecionados = PacotesSelecionados ();
+    if (selecionados.Count == 0)
       return;
-    var nome = string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
-    if (MessageBox.Show (this, $"Excluir \"{nome}\" da lista?", "Rastreio de Encomendas",
+    var nome = selecionados.Count == 1 ? $"\"{NomePacote (selecionados[0])}\"" : $"{selecionados.Count} compras";
+    if (MessageBox.Show (this, $"Excluir {nome} da lista?", "Rastreio de Encomendas",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
       return;
-    _pacotes.Remove (p);
-    if (p.DoMercadoLivre && !_config.MercadoLivreIgnorados.Contains (p.Codigo))
+    foreach (var p in selecionados)
     {
-      _config.MercadoLivreIgnorados.Add (p.Codigo);
-      _config.Salvar ();
-    }
-    if (DaContaShopee (p) && !_config.ShopeeIgnorados.Contains (p.Chave!))
-    {
-      _config.ShopeeIgnorados.Add (p.Chave!);
-      _config.ShopeeIgnorados.Add (p.Codigo);
-      _config.Salvar ();
-    }
-    if (p.DoAmazon && !_config.AmazonIgnorados.Contains (p.Codigo))
-    {
-      _config.AmazonIgnorados.Add (p.Codigo);
-      _config.Salvar ();
-    }
-    if (p.DoRastreae && !_config.RastreaeIgnorados.Contains (p.Codigo))
-    {
-      _config.RastreaeIgnorados.Add (p.Codigo);
-      _config.Salvar ();
+      _pacotes.Remove (p);
+      if (p.DoMercadoLivre && !_config.MercadoLivreIgnorados.Contains (p.Codigo))
+      {
+        _config.MercadoLivreIgnorados.Add (p.Codigo);
+        _config.Salvar ();
+      }
+      if (DaContaShopee (p) && !_config.ShopeeIgnorados.Contains (p.Chave!))
+      {
+        _config.ShopeeIgnorados.Add (p.Chave!);
+        _config.ShopeeIgnorados.Add (p.Codigo);
+        _config.Salvar ();
+      }
+      if (p.DoAmazon && !_config.AmazonIgnorados.Contains (p.Codigo))
+      {
+        _config.AmazonIgnorados.Add (p.Codigo);
+        _config.Salvar ();
+      }
+      if (p.DoRastreae && !_config.RastreaeIgnorados.Contains (p.Codigo))
+      {
+        _config.RastreaeIgnorados.Add (p.Codigo);
+        _config.Salvar ();
+      }
     }
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
@@ -1523,35 +1592,40 @@ internal sealed class MainForm : Form
     menu.Show (Cursor.Position);
   }
 
-  private void ArquivarNaPortaria (EncomendaPortaria e, bool arquivar)
+  private void ArquivarNaPortaria (List<EncomendaPortaria> encomendas, bool arquivar)
   {
-    if (arquivar)
-    {
-      if (!_config.PortariaArquivados.Contains (e.Chave))
+    foreach (var e in encomendas)
+      if (!arquivar)
+        _config.PortariaArquivados.Remove (e.Chave);
+      else if (!_config.PortariaArquivados.Contains (e.Chave))
         _config.PortariaArquivados.Add (e.Chave);
-    }
-    else
-      _config.PortariaArquivados.Remove (e.Chave);
     _config.Salvar ();
     AtualizarNaPortaria ();
     AtualizarBotaoPortaria ();
     PreencherPortaria ();
     PreencherLista ();
-    _status.Text = arquivar ? "Encomenda arquivada — marque \"Mostrar arquivados\" para ver." : "Encomenda desarquivada.";
+    var qtd = encomendas.Count == 1 ? "Encomenda" : $"{encomendas.Count} encomendas";
+    var fim = encomendas.Count == 1 ? "" : "s";
+    _status.Text = arquivar ? $"{qtd} arquivada{fim} — marque \"Mostrar arquivados\" para ver." : $"{qtd} desarquivada{fim}.";
   }
 
   private void ExcluirDaPortaria ()
   {
-    if (_portaria.SelectedItems.Count == 0 || _portaria.SelectedItems[0].Tag is not EncomendaPortaria e)
+    var sel = EncomendasSelecionadas ();
+    if (sel.Count == 0)
       return;
-    if (MessageBox.Show (this, $"Excluir \"{e.Descricao}\" da lista da portaria?\n\nIsso só tira do app; no CPRO continua igual.",
+    var nome = sel.Count == 1 ? $"\"{sel[0].Descricao}\"" : $"{sel.Count} encomendas";
+    if (MessageBox.Show (this, $"Excluir {nome} da lista da portaria?\n\nIsso só tira do app; no CPRO continua igual.",
             "Rastreio de Encomendas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
       return;
-    if (!_config.PortariaExcluidos.Contains (e.Chave))
-      _config.PortariaExcluidos.Add (e.Chave);
-    _config.PortariaArquivados.Remove (e.Chave);
+    foreach (var e in sel)
+    {
+      if (!_config.PortariaExcluidos.Contains (e.Chave))
+        _config.PortariaExcluidos.Add (e.Chave);
+      _config.PortariaArquivados.Remove (e.Chave);
+      _encomendasPortaria.Remove (e);
+    }
     _config.Salvar ();
-    _encomendasPortaria.Remove (e);
     Cpro.Salvar (_encomendasPortaria);
     AtualizarNaPortaria ();
     AtualizarBotaoPortaria ();
