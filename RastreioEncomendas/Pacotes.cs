@@ -27,6 +27,9 @@ internal sealed class Pacote
   /// <summary>Página de rastreio da transportadora (Ultrafarma: Packslog), para abrir no navegador.</summary>
   public string? LinkRastreio { get; set; }
 
+  /// <summary>Número do pedido na loja quando a compra veio da conta (Samsung).</summary>
+  public string? Pedido { get; set; }
+
   /// <summary>Previsão de entrega como a loja escreve (Mercado Livre: "Chegará amanhã").</summary>
   public string? Previsao { get; set; }
 

@@ -28,6 +28,10 @@ internal sealed class Configuracoes
 
   public bool UltrafarmaConectado { get; set; }
 
+  public bool SamsungConectado { get; set; }
+
+  public List<string> SamsungIgnorados { get; set; } = new ();
+
   public List<string> UltrafarmaIgnorados { get; set; } = new ();
 
   /// <summary>Compras da Shopee que o usuário excluiu (não voltam sozinhas).</summary>

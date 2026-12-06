@@ -16,6 +16,19 @@ internal sealed record ConsultaSamsung (List<Evento> Eventos, string? Codigo, st
 internal static class Samsung
 {
   internal const string Transportadora = "Samsung";
+
+  /// <summary>"Meus pedidos" da loja Samsung (conta Samsung).</summary>
+  internal const string PaginaPedidos = "https://shop.samsung.com/br/account#/orders";
+
+  /// <summary>
+  ///     A loja abre /account e só depois manda para o login (pela própria página): a conexão começa no login
+  ///     e termina quando volta para /account.
+  /// </summary>
+  internal const string PaginaLogin = "https://shop.samsung.com/br/login?returnUrl=%2Fbr%2Faccount%23%2Forders";
+
+  internal static bool NosPedidos (Uri u) =>
+      u.Host.Equals ("shop.samsung.com", StringComparison.OrdinalIgnoreCase)
+      && u.AbsolutePath.StartsWith ("/br/account", StringComparison.OrdinalIgnoreCase);
   private const string Api = "https://plusla.samsungscl.com/cello/tms/integration/json/TMS_PEXT_EX_0029";
   private const string Pagina = "https://plusla.samsungscl.com/cello/tms/html/tms/prime/ext/TmsTrackAndTraceBrExt.html?TRACKING_NO=";
 

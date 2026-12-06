@@ -40,6 +40,7 @@ internal sealed class MainForm : Form
   private readonly Button _conectarAmazon = new ();
   private readonly Button _conectarShopee = new ();
   private readonly Button _conectarUltrafarma = new ();
+  private readonly Button _conectarSamsung = new ();
 
   /// <summary>Botão "Conexões" do rodapé: abre o menu com as lojas por grupo (os botões acima ficam só como estado).</summary>
   private readonly Button _conexoes = new ();
@@ -842,6 +843,26 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
+    _conectarSamsung.AutoSize = true;
+    _conectarSamsung.Padding = new Padding (10, 2, 10, 2);
+    _conectarSamsung.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoSamsung ();
+    _acaoConectar[_conectarSamsung] = async () =>
+    {
+      bool conectou;
+      using (var f = new ConexaoForm (Icon, "Samsung", Samsung.PaginaLogin, Samsung.NosPedidos) { ManterSessao = true })
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _config.SamsungConectado = true;
+        _config.Salvar ();
+        AtualizarBotaoSamsung ();
+        await AtualizarTudoAsync ();
+      }
+    };
     _atualizar.Text = "Atualizar agora";
     _atualizar.AutoSize = true;
     _atualizar.Padding = new Padding (12, 2, 12, 2);
@@ -920,7 +941,7 @@ internal sealed class MainForm : Form
 
   private Button[] LojasDoGrupo (string grupo) => grupo switch
   {
-    "Marketplaces" => new[] { _conectarShopee, _conectarAmazon, _conectarMl },
+    "Marketplaces" => new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung },
     "Farmácias" => new[] { _conectarUltrafarma },
     _ => new[] { _conectarRastreae }
   };
@@ -971,7 +992,7 @@ internal sealed class MainForm : Form
 
   private void AtualizarBotaoConexoes ()
   {
-    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarUltrafarma, _conectarRastreae }
+    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung, _conectarUltrafarma, _conectarRastreae }
         .Count (b => b.Text.StartsWith ("✔"));
     _conexoes.Text = _conexoesAbertas ? "◂  Voltar" : (ligados == 0 ? "🔗  Conectar lojas  ▸" : $"🔗  Conexões ({ligados} conectadas)  ▸");
     // Conexões e as lojas em verde-água; os grupos no roxo; "Voltar" só contornado de verde (fundo branco),
@@ -987,6 +1008,21 @@ internal sealed class MainForm : Form
       _conexoes.FlatAppearance.MouseOverBackColor = ControlPaint.LightLight (Theme.Secondary);
       _conexoes.FlatAppearance.MouseDownBackColor = ControlPaint.Light (Theme.Secondary, 0.6f);
     }
+  }
+
+  private void AtualizarBotaoSamsung ()
+  {
+    if (_config.SamsungConectado)
+    {
+      _conectarSamsung.Text = "✔ Conectado à Samsung";
+      Theme.StyleAccentButton (_conectarSamsung);
+    }
+    else
+    {
+      _conectarSamsung.Text = "Conectar Samsung";
+      Theme.StyleOutlineButton (_conectarSamsung);
+    }
+    AtualizarBotaoConexoes ();
   }
 
   private void AtualizarBotaoUltrafarma ()
@@ -1442,11 +1478,11 @@ internal sealed class MainForm : Form
     // Com várias: "Arquivar" se alguma ainda não está arquivada.
     var arquivar = sel.Any (x => !x.Arquivado);
     var opcao = menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
-    // Proteção: só arquiva o que já foi entregue (ou finalizado); o resto só pode ser excluído.
-    if (arquivar && sel.Any (x => !x.Entregue))
+    // Proteção: só arquiva o que já foi entregue (ou finalizado) ou está "Faturado"; o resto só pode ser excluído.
+    if (arquivar && sel.Any (x => !PodeArquivar (x)))
     {
       opcao.Enabled = false;
-      opcao.Text = "Arquivar" + qtd + " — só entregues";
+      opcao.Text = "Arquivar" + qtd + " — só entregues ou faturados";
     }
     menu.Items.Add ("Excluir" + qtd, null, (_, _) => Remover ());
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
@@ -1457,7 +1493,7 @@ internal sealed class MainForm : Form
 
   private void Arquivar (List<Pacote> pacotes, bool arquivar)
   {
-    if (arquivar && pacotes.Any (p => !p.Entregue))
+    if (arquivar && pacotes.Any (p => !PodeArquivar (p)))
       return; // não entregue: só pode ser excluída
     foreach (var p in pacotes)
       p.Arquivado = arquivar;
@@ -1468,6 +1504,10 @@ internal sealed class MainForm : Form
         ? $"{nome} {(pacotes.Count == 1 ? "arquivado" : "arquivadas")} — marque \"Mostrar arquivados\" para ver."
         : pacotes.Count == 1 ? "Compra desarquivada." : $"{pacotes.Count} compras desarquivadas.";
   }
+
+  /// <summary>Entregue/finalizada, ou parada em "Faturado" (pedido sem envio, como voucher ou pré-registro).</summary>
+  private static bool PodeArquivar (Pacote p) =>
+      p.Entregue || (p.Eventos.Count > 0 && p.Eventos[0].Descricao.Equals ("Faturado", StringComparison.OrdinalIgnoreCase));
 
   private static string NomePacote (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
 
@@ -1600,6 +1640,11 @@ internal sealed class MainForm : Form
         _config.ShopeeIgnorados.Add (p.Codigo);
         _config.Salvar ();
       }
+      if (p.Transportadora == Samsung.Transportadora && p.Pedido is { } pedSamsung && !_config.SamsungIgnorados.Contains (pedSamsung))
+      {
+        _config.SamsungIgnorados.Add (pedSamsung);
+        _config.Salvar ();
+      }
       if (p.DaUltrafarma && !_config.UltrafarmaIgnorados.Contains (p.Codigo))
       {
         _config.UltrafarmaIgnorados.Add (p.Codigo);
@@ -1624,7 +1669,7 @@ internal sealed class MainForm : Form
   {
     if (_atualizando)
       return;
-    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado && !_config.UltrafarmaConectado)
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado && !_config.UltrafarmaConectado && !_config.SamsungConectado)
     {
       _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Shopee, Amazon, Ultrafarma, Mercado Livre, Rastreaê) para começar.";
       return;
@@ -1640,7 +1685,11 @@ internal sealed class MainForm : Form
       await SincronizarPortariaAsync ();
     if (_config.ShopeeConectado)
       await SincronizarShopeeAsync ();
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado).ToList ())
+    if (_config.SamsungConectado)
+      await SincronizarSamsungAsync ();
+    // Pedido da conta Samsung ainda sem link de rastreio: o histórico vem da conta, não da consulta.
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado
+                                          && !(p.Transportadora == Samsung.Transportadora && p.Chave is null)).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
       await SincronizarMercadoLivreAsync ();
@@ -2403,6 +2452,81 @@ internal sealed class MainForm : Form
     finally
     {
       fechar ();
+    }
+  }
+
+  /// <summary>
+  ///     Traz os pedidos da conta na loja Samsung. Com o link de rastreio da Samsung (o mesmo do e-mail), o
+  ///     histórico vem da consulta normal; sem ele, das informações do próprio pedido.
+  /// </summary>
+  private async Task SincronizarSamsungAsync ()
+  {
+    var daConta = _pacotes.Where (p => p.Transportadora == Samsung.Transportadora).ToList ();
+    var manter = daConta.Where (p => p.Pedido is not null && !p.Finalizado).Select (p => p.Pedido!).ToHashSet ();
+    List<PedidoSamsung>? pedidos;
+    try
+    {
+      pedidos = await SamsungConta.LerAsync (Handle, 30, manter);
+    }
+    catch (Exception ex)
+    {
+      var erro = ex is HttpRequestException ? "Sem resposta da Samsung — tento de novo depois." : ex.Message;
+      foreach (var p in daConta.Where (p => p.Pedido is not null && p.Chave is null && !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+    if (pedidos is null)
+    {
+      _config.SamsungConectado = false;
+      _config.Salvar ();
+      AtualizarBotaoSamsung ();
+      foreach (var p in daConta.Where (p => p.Pedido is not null && p.Chave is null && !p.Finalizado))
+        p.Erro = "Login da Samsung expirou — clique em Conectar Samsung.";
+      return;
+    }
+    var agora = DateTime.Now;
+    foreach (var ped in pedidos)
+    {
+      if (_config.SamsungIgnorados.Contains (ped.Pedido))
+        continue;
+      var chave = ped.LinkRastreio is { } l ? Samsung.ChaveDoLink (l) : null;
+      // Mesmo pedido já na lista: pelo número do pedido, pelo código de rastreio ou pelo link do e-mail.
+      var p = daConta.FirstOrDefault (x => x.Pedido == ped.Pedido)
+              ?? daConta.FirstOrDefault (x => ped.Rastreio is not null && x.Codigo == ped.Rastreio)
+              ?? daConta.FirstOrDefault (x => chave is not null && x.Chave == chave);
+      if (p is null)
+      {
+        if (ped.Cancelado)
+          continue;
+        p = new Pacote { Transportadora = Samsung.Transportadora, Codigo = ped.Rastreio ?? "Pedido " + ped.Pedido };
+        _pacotes.Insert (0, p);
+        daConta.Add (p);
+      }
+      p.Pedido = ped.Pedido;
+      if (string.IsNullOrWhiteSpace (p.Apelido))
+        p.Apelido = ped.Titulo;
+      p.DataCompra ??= ped.Data?.Date;
+      if (ped.Rastreio is { } r && p.Codigo.StartsWith ("Pedido ", StringComparison.Ordinal))
+        p.Codigo = r;
+      if (chave is not null)
+      {
+        p.Chave ??= chave;
+        p.Link ??= Samsung.LinkDaChave (chave);
+      }
+      else
+      {
+        p.Link ??= Samsung.PaginaPedidos;
+        p.LinkRastreio = ped.LinkRastreio ?? p.LinkRastreio;
+      }
+      if (p.Chave is null)
+      {
+        if (ped.Eventos.Count > 0)
+          p.Eventos = ped.Eventos;
+        p.Finalizado = ped.Entregue || ped.Cancelado;
+        p.PrevisaoInicio = p.PrevisaoFim = p.Finalizado ? null : ped.Previsao;
+        p.Erro = null;
+        p.ConsultadoEm = agora;
+      }
     }
   }
 
