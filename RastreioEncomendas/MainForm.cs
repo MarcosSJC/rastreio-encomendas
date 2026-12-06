@@ -17,7 +17,6 @@ internal sealed class MainForm : Form
   private bool _ajustandoColunas;
   private readonly Label _tituloHistorico = new ();
   private readonly Button _atualizar = new ();
-  private readonly Button _remover = new ();
   private readonly Label _status = new ();
   private readonly System.Windows.Forms.Timer _timer = new ();
   private readonly ComboBox _intervalo = new ();
@@ -38,6 +37,8 @@ internal sealed class MainForm : Form
   private readonly NotifyIcon _bandeja = new ();
   private readonly Button _conectarMl = new ();
   private readonly Button _conectarRastreae = new ();
+  private readonly Button _conectarAmazon = new ();
+  private readonly Button _conectarShopee = new ();
   private TableLayoutPanel? _raiz;
   private bool _mlConectado = MercadoLivre.JaConectou;
   private readonly CheckBox _iniciarComWindows = new ();
@@ -241,11 +242,11 @@ internal sealed class MainForm : Form
     add.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 45));
     add.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 55));
     add.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
-    _codigo.PlaceholderText = "Código da Shopee (ex.: BR123456789012A) ou link de rastreio da Samsung";
+    _codigo.PlaceholderText = "Código ou link de rastreio (ex.: BR123456789012A)";
     _codigo.CharacterCasing = CharacterCasing.Upper;
     _codigo.Dock = DockStyle.Fill;
     _codigo.Margin = new Padding (0, 2, 8, 2);
-    _apelido.PlaceholderText = "Apelido (ex.: Fone da Shopee)";
+    _apelido.PlaceholderText = "Apelido (opcional, ex.: Fone novo)";
     _apelido.Dock = DockStyle.Fill;
     _apelido.Margin = new Padding (0, 2, 8, 2);
     _adicionar.Text = "Adicionar";
@@ -280,7 +281,9 @@ internal sealed class MainForm : Form
         System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (link) { UseShellExecute = true });
     };
     _lista.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Remover (); };
-    _lista.ColumnClick += (_, e) => MostrarMenuFiltro (e.Column);
+    // Clique no título ordena (de novo: inverte); botão direito abre ordenar/filtrar.
+    _lista.ColumnClick += (_, e) => Ordenar (e.Column, _ordemColuna != e.Column || !_ordemCrescente);
+    _lista.TituloCliqueDireito += MostrarMenuFiltro;
     // A largura certa só existe depois que a janela aparece (pode começar escondida).
     _lista.ClientSizeChanged += (_, _) => AjustarColunas ();
     _lista.DivisoriaDuploClique += c => CaberTexto (_lista, c);
@@ -307,7 +310,7 @@ internal sealed class MainForm : Form
     _tituloHistorico.Text = "Histórico";
     _tituloHistorico.AutoSize = false;
     _tituloHistorico.AutoEllipsis = true;
-    _tituloHistorico.Dock = DockStyle.Top;
+    _tituloHistorico.Dock = DockStyle.Fill;
     _tituloHistorico.Height = Px (34);
     _tituloHistorico.BackColor = Color.Transparent;
     _tituloHistorico.Font = new Font ("Segoe UI Semibold", 11.5f);
@@ -399,10 +402,11 @@ internal sealed class MainForm : Form
     // rodapé
     var rodape = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 5, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 6, RowCount = 1,
       Margin = new Padding (0, 10, 0, 0)
     };
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
@@ -451,12 +455,46 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
-    _remover.Text = "Excluir";
-    _remover.AutoSize = true;
-    _remover.Padding = new Padding (10, 2, 10, 2);
-    _remover.Margin = new Padding (0, 0, 8, 0);
-    Theme.StyleOutlineButton (_remover);
-    _remover.Click += (_, _) => Remover ();
+    _conectarAmazon.AutoSize = true;
+    _conectarAmazon.Padding = new Padding (10, 2, 10, 2);
+    _conectarAmazon.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoAmazon ();
+    _conectarAmazon.Click += async (_, _) =>
+    {
+      bool conectou;
+      using (var f = new ConexaoForm (Icon, "Amazon", Amazon.PaginaPedidos, Amazon.NaPaginaDePedidos))
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _config.AmazonConectado = true;
+        _config.Salvar ();
+        AtualizarBotaoAmazon ();
+        await AtualizarTudoAsync ();
+      }
+    };
+    _conectarShopee.AutoSize = true;
+    _conectarShopee.Padding = new Padding (10, 2, 10, 2);
+    _conectarShopee.Margin = new Padding (0, 0, 8, 0);
+    AtualizarBotaoShopee ();
+    _conectarShopee.Click += async (_, _) =>
+    {
+      bool conectou;
+      using (var f = new ConexaoForm (Icon, "Shopee", ShopeeConta.PaginaCompras, ShopeeConta.NasCompras))
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectado;
+      }
+      if (conectou)
+      {
+        _config.ShopeeConectado = true;
+        _config.Salvar ();
+        AtualizarBotaoShopee ();
+        await AtualizarTudoAsync ();
+      }
+    };
     _atualizar.Text = "Atualizar agora";
     _atualizar.AutoSize = true;
     _atualizar.Padding = new Padding (12, 2, 12, 2);
@@ -464,10 +502,11 @@ internal sealed class MainForm : Form
     Theme.StylePrimaryButton (_atualizar);
     _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
-    rodape.Controls.Add (_conectarRastreae, 1, 0);
-    rodape.Controls.Add (conectarMl, 2, 0);
-    rodape.Controls.Add (_remover, 3, 0);
-    rodape.Controls.Add (_atualizar, 4, 0);
+    rodape.Controls.Add (_conectarShopee, 1, 0);
+    rodape.Controls.Add (_conectarAmazon, 2, 0);
+    rodape.Controls.Add (_conectarRastreae, 3, 0);
+    rodape.Controls.Add (conectarMl, 4, 0);
+    rodape.Controls.Add (_atualizar, 5, 0);
     raiz.Controls.Add (rodape);
   }
 
@@ -483,6 +522,34 @@ internal sealed class MainForm : Form
     {
       _conectarMl.Text = "Conectar Mercado Livre";
       Theme.StyleOutlineButton (_conectarMl);
+    }
+  }
+
+  private void AtualizarBotaoShopee ()
+  {
+    if (_config.ShopeeConectado)
+    {
+      _conectarShopee.Text = "✔ Conectado à Shopee";
+      Theme.StyleAccentButton (_conectarShopee);
+    }
+    else
+    {
+      _conectarShopee.Text = "Conectar Shopee";
+      Theme.StyleOutlineButton (_conectarShopee);
+    }
+  }
+
+  private void AtualizarBotaoAmazon ()
+  {
+    if (_config.AmazonConectado)
+    {
+      _conectarAmazon.Text = "✔ Conectado à Amazon";
+      Theme.StyleAccentButton (_conectarAmazon);
+    }
+    else
+    {
+      _conectarAmazon.Text = "Conectar Amazon";
+      Theme.StyleOutlineButton (_conectarAmazon);
     }
   }
 
@@ -742,7 +809,7 @@ internal sealed class MainForm : Form
     ColAtualizacao => p.Eventos.FirstOrDefault ()?.Quando ?? DateTime.MinValue,
     ColCompra => p.DataCompra ?? DateTime.MinValue,
     ColPrevisao => p.Entregue ? DateTime.MaxValue : p.PrevisaoInicio ?? DateTime.MaxValue,
-    ColTempo => p.DataCompra is { } c ? ((p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today) - c.Date).Days : -1,
+    ColTempo => p.DataCompra is { } c && !Cancelado (p) ? ((p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today) - c.Date).Days : -1,
     _ => Celulas (p)[coluna]
   };
 
@@ -791,7 +858,7 @@ internal sealed class MainForm : Form
 
   // ---------------------------------------------------------------- filtros e menus
 
-  /// <summary>Clique no título de uma coluna: ordenar ou filtrar por um valor dela.</summary>
+  /// <summary>Botão direito no título de uma coluna: ordenar ou filtrar por um valor dela.</summary>
   private void MostrarMenuFiltro (int coluna)
   {
     var menu = new ContextMenuStrip { ShowCheckMargin = true, ShowImageMargin = false };
@@ -868,10 +935,13 @@ internal sealed class MainForm : Form
   private string TextoIntervalo =>
       Array.Find (Intervalos, i => i.Minutos == _config.IntervaloMinutos).Texto ?? $"{_config.IntervaloMinutos} minutos";
 
+  private static bool Cancelado (Pacote p) =>
+      p.Eventos.Count > 0 && p.Eventos[0].Descricao.StartsWith ("Cancelad", StringComparison.OrdinalIgnoreCase);
+
   /// <summary>Dias da compra até a entrega (ou até hoje, se ainda não chegou).</summary>
   private static string DiasPassados (Pacote p)
   {
-    if (p.DataCompra is not { } compra)
+    if (p.DataCompra is not { } compra || Cancelado (p))
       return "";
     var fim = p.Entregue && p.Eventos.Count > 0 ? p.Eventos[0].Quando.Date : DateTime.Today;
     var dias = (fim - compra.Date).Days;
@@ -902,6 +972,9 @@ internal sealed class MainForm : Form
     _historico.EndUpdate ();
     AjustarColunas ();
     _raiz?.ResumeLayout (false);
+    // O título ficava com a largura de quando a janela estava escondida ("Hist…").
+    if (_raiz is { } r)
+      _tituloHistorico.Width = r.DisplayRectangle.Width - _tituloHistorico.Margin.Horizontal;
   }
 
 
@@ -925,7 +998,7 @@ internal sealed class MainForm : Form
     }
     else if (codigo.StartsWith ("http", StringComparison.OrdinalIgnoreCase))
     {
-      _status.Text = "Ainda não reconheço esse link — por enquanto: código da Shopee ou link de rastreio da Samsung.";
+      _status.Text = "Ainda não reconheço esse link. Dá para colar código da Shopee ou link da Samsung; as outras lojas entram pelos botões Conectar.";
       return;
     }
     if (_pacotes.Any (p => p.Codigo == codigo || (pacote.Chave is not null && p.Chave == pacote.Chave)))
@@ -958,6 +1031,17 @@ internal sealed class MainForm : Form
       _config.MercadoLivreIgnorados.Add (p.Codigo);
       _config.Salvar ();
     }
+    if (DaContaShopee (p) && !_config.ShopeeIgnorados.Contains (p.Chave!))
+    {
+      _config.ShopeeIgnorados.Add (p.Chave!);
+      _config.ShopeeIgnorados.Add (p.Codigo);
+      _config.Salvar ();
+    }
+    if (p.DoAmazon && !_config.AmazonIgnorados.Contains (p.Codigo))
+    {
+      _config.AmazonIgnorados.Add (p.Codigo);
+      _config.Salvar ();
+    }
     if (p.DoRastreae && !_config.RastreaeIgnorados.Contains (p.Codigo))
     {
       _config.RastreaeIgnorados.Add (p.Codigo);
@@ -971,20 +1055,24 @@ internal sealed class MainForm : Form
   {
     if (_atualizando)
       return;
-    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado)
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado)
     {
-      _status.Text = "Cole um código da Shopee acima ou conecte o Mercado Livre para começar.";
+      _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Shopee, Amazon, Mercado Livre, Rastreaê) para começar.";
       return;
     }
     _atualizando = true;
     _atualizar.Enabled = false;
     _status.Text = "Atualizando…";
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.Arquivado).ToList ())
+    if (_config.ShopeeConectado)
+      await SincronizarShopeeAsync ();
+    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !DaContaShopee (p) && !p.Arquivado).ToList ())
       await ConsultarAsync (p);
     if (MercadoLivre.JaConectou)
       await SincronizarMercadoLivreAsync ();
     if (_config.RastreaeConectado)
       await SincronizarRastreaeAsync ();
+    if (_config.AmazonConectado)
+      await SincronizarAmazonAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
     _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
@@ -1104,6 +1192,153 @@ internal sealed class MainForm : Form
       p.Finalizado = true;
       p.Erro = null;
       p.Eventos.Insert (0, new Evento (agora, "Entregue / concluída no Mercado Livre"));
+    }
+  }
+
+  /// <summary>Traz as compras da conta da Shopee com código de rastreio e o histórico de cada uma.</summary>
+  private async Task SincronizarShopeeAsync ()
+  {
+    var daConta = _pacotes.Where (DaContaShopee).ToList ();
+    List<CompraShopee>? compras;
+    try
+    {
+      compras = await ShopeeConta.LerComprasAsync (Handle, pedido =>
+          _config.ShopeeIgnorados.Contains (ShopeeConta.Chave (pedido))
+          || daConta.Any (p => p.Chave == ShopeeConta.Chave (pedido) && p.Finalizado));
+    }
+    catch (Exception ex)
+    {
+      var erro = ex is HttpRequestException ? "Sem resposta da Shopee — tento de novo depois." : ex.Message;
+      foreach (var p in daConta.Where (p => !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+    if (compras is null)
+    {
+      _config.ShopeeConectado = false;
+      _config.Salvar ();
+      AtualizarBotaoShopee ();
+      foreach (var p in daConta.Where (p => !p.Finalizado))
+        p.Erro = "Login da Shopee expirou — clique em Conectar Shopee.";
+      return;
+    }
+    var agora = DateTime.Now;
+    foreach (var c in compras)
+    {
+      var chave = ShopeeConta.Chave (c.Pedido);
+      var p = daConta.FirstOrDefault (x => x.Chave == chave);
+      if (p is null)
+      {
+        // Já está na lista (colado à mão) ou excluído: não duplica.
+        if (_config.ShopeeIgnorados.Contains (c.Codigo)
+            || _pacotes.Any (x => string.Equals (x.Codigo, c.Codigo, StringComparison.OrdinalIgnoreCase)))
+          continue;
+        // Compra nova: só as do último mês.
+        if (c.DataCompra is { } compra && compra < DateTime.Today.AddDays (-30))
+          continue;
+        p = new Pacote { Codigo = c.Codigo, Chave = chave, Apelido = c.Titulo ?? "", Transportadora = "Shopee" };
+        _pacotes.Add (p);
+      }
+      p.Codigo = c.Codigo;
+      p.Link = "https://shopee.com.br/user/purchase/order/" + c.Pedido;
+      p.DataCompra = c.DataCompra ?? p.DataCompra;
+      if (c.Eventos.Count > 0)
+        p.Eventos = c.Eventos;
+      p.Finalizado = c.Finalizado;
+      p.Erro = null;
+      p.ConsultadoEm = agora;
+    }
+  }
+
+  /// <summary>Compra que veio da conta da Shopee (o histórico vem do pedido, não da consulta pelo código).</summary>
+  private static bool DaContaShopee (Pacote p) =>
+      p.Chave?.StartsWith ("shopee:", StringComparison.Ordinal) == true;
+
+  /// <summary>Traz os pedidos da Amazon (primeira página de "Seus pedidos") com o rastreio de cada envio.</summary>
+  private async Task SincronizarAmazonAsync ()
+  {
+    var deLa = _pacotes.Where (p => p.DoAmazon).ToList ();
+    List<EnvioAmazon>? envios;
+    Func<string, Task<RastreioAmazon?>> rastrear;
+    Action fechar;
+    try
+    {
+      (envios, rastrear, fechar) = await Amazon.AbrirAsync (Handle);
+    }
+    catch (Exception ex)
+    {
+      var erro = ex is HttpRequestException ? "Sem resposta da Amazon — tento de novo depois." : ex.Message;
+      foreach (var p in deLa.Where (p => !p.Finalizado))
+        p.Erro = erro;
+      return;
+    }
+    try
+    {
+      if (envios is null)
+      {
+        _config.AmazonConectado = false;
+        _config.Salvar ();
+        AtualizarBotaoAmazon ();
+        foreach (var p in deLa.Where (p => !p.Finalizado))
+          p.Erro = "Login da Amazon expirou — clique em Conectar Amazon.";
+        return;
+      }
+      if (envios.Count == 0)
+      {
+        _status.Text = "Não reconheci nenhum pedido na página da Amazon.";
+        return;
+      }
+
+      var agora = DateTime.Now;
+      foreach (var e in envios)
+      {
+        if (_config.AmazonIgnorados.Contains (e.Codigo))
+          continue;
+        var p = deLa.FirstOrDefault (x => x.Codigo == e.Codigo);
+        // Pedidos novos: só os do último mês (a página de pedidos mostra muita coisa antiga).
+        if (p is null && e.DataCompra is { } compra && compra < DateTime.Today.AddDays (-30))
+          continue;
+        if (p is null)
+        {
+          p = new Pacote { Codigo = e.Codigo, Apelido = e.Titulo, Transportadora = Amazon.Transportadora };
+          _pacotes.Insert (0, p);
+          deLa.Add (p);
+        }
+        if (string.IsNullOrWhiteSpace (p.Apelido))
+          p.Apelido = e.Titulo;
+        p.DataCompra ??= e.DataCompra;
+        p.Link = e.Link ?? p.Link ?? Amazon.PaginaPedidos;
+        p.Erro = null;
+        p.ConsultadoEm = agora;
+
+        // Já finalizado e com histórico: não precisa abrir o rastreio de novo.
+        if (p.Finalizado && p.Eventos.Count > 1)
+          continue;
+        RastreioAmazon? r = null;
+        if (e.Link is { } link)
+          try
+          {
+            r = await rastrear (link);
+          }
+          catch
+          {
+            // fica só com o status da lista
+          }
+        if (r is { Eventos.Count: > 0 })
+          p.Eventos = r.Eventos;
+        var status = r?.Status ?? e.Status;
+        if (status.Length > 0 && (p.Eventos.Count == 0 || (r is not { Eventos.Count: > 0 } && p.Eventos[0].Descricao != status)))
+          // Cancelado sem rastreio: data do pedido (não a hora da consulta).
+          p.Eventos.Insert (0, new Evento (r is null && Amazon.Final (status) && p.DataCompra is { } dc ? dc : agora, status));
+        var previsao = r?.Previsao ?? (Amazon.Final (status) ? null : status);
+        p.Previsao = null;
+        (p.PrevisaoInicio, p.PrevisaoFim) = MercadoLivre.LerPrevisao (previsao, agora);
+        p.Finalizado = Amazon.Final (status) || Amazon.Final (e.Status);
+      }
+    }
+    finally
+    {
+      fechar ();
     }
   }
 

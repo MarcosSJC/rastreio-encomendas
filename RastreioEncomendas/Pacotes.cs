@@ -56,6 +56,8 @@ internal sealed class Pacote
 
   public bool DoMercadoLivre => Transportadora == MercadoLivre.Transportadora;
 
+  public bool DoAmazon => Transportadora == Amazon.Transportadora;
+
   public bool DoRastreae => Transportadora == Rastreae.Transportadora;
 
   public bool Entregue => Finalizado

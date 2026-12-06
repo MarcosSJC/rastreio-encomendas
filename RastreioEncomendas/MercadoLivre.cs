@@ -83,7 +83,7 @@ internal static class MercadoLivre
     }
   }
 
-  private static readonly string[] Meses =
+  internal static readonly string[] Meses =
     { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
 
   private static readonly string[] DiasDaSemana = { "domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado" };

@@ -17,6 +17,18 @@ internal sealed class Configuracoes
   /// <summary>Ordem das colunas na tela ("lista"/"historico"): posição de cada coluna.</summary>
   public Dictionary<string, int[]> OrdemColunas { get; set; } = new ();
 
+  /// <summary>Conta da Amazon conectada (login feito na janela do app).</summary>
+  public bool AmazonConectado { get; set; }
+
+  /// <summary>Pedidos da Amazon que o usuário excluiu (não voltam sozinhos).</summary>
+  public List<string> AmazonIgnorados { get; set; } = new ();
+
+  /// <summary>Conta da Shopee conectada (login feito na janela do app).</summary>
+  public bool ShopeeConectado { get; set; }
+
+  /// <summary>Compras da Shopee que o usuário excluiu (não voltam sozinhas).</summary>
+  public List<string> ShopeeIgnorados { get; set; } = new ();
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 
