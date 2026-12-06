@@ -58,8 +58,9 @@ internal sealed class MainForm : Form
   private bool _escondidoNoInicio;
 
   /// <summary>Compras entregues (não arquivadas) esperando a pergunta "Quer arquivar?".</summary>
-  /// <summary>Entregues já avisadas perto do relógio (para não repetir o aviso).</summary>
-  private readonly HashSet<string> _entreguesAvisadas = new ();
+  /// <summary>Avisos esperando a vez (um de cada vez, para o Windows não engolir nenhum).</summary>
+  private readonly Queue<(string Titulo, string Texto)> _avisos = new ();
+  private readonly System.Windows.Forms.Timer _proximoAviso = new () { Interval = 2500 };
   private bool _atualizando;
   private bool _sair;
   private bool _avisouBandeja;
@@ -70,8 +71,7 @@ internal sealed class MainForm : Form
   public MainForm ()
   {
     _pacotes = Armazenamento.Carregar ();
-    // As que já estavam entregues ao abrir o app não geram aviso de novo.
-    _entreguesAvisadas.UnionWith (_pacotes.Where (p => p.Entregue).Select (p => p.Codigo));
+    _proximoAviso.Tick += (_, _) => MostrarProximoAviso ();
 
     Text = "Rastreio de Encomendas";
     Font = new Font ("Segoe UI", 10f);
@@ -1337,6 +1337,9 @@ internal sealed class MainForm : Form
     }
     _atualizando = true;
     _atualizar.Enabled = false;
+    // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso.
+    var antes = _pacotes.ToDictionary (p => p, p => (Chaves: p.Eventos.Select (ChaveEvento).ToHashSet (),
+        Ultimo: p.Eventos.Count > 0 ? p.Eventos.Max (e => e.Quando) : DateTime.MinValue));
     _status.Text = "Atualizando…";
     // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
     if (_config.CproConectado)
@@ -1357,11 +1360,49 @@ internal sealed class MainForm : Form
     _atualizar.Enabled = true;
     _atualizando = false;
 
-    // Entregue desde a última vez: só avisa perto do relógio (arquivar fica por conta dele, pelo menu).
-    var novas = _pacotes.Where (p => p.Entregue && !p.Arquivado && _entreguesAvisadas.Add (p.Codigo)).ToList ();
-    if (novas.Count > 0 && !(Visible && WindowState != FormWindowState.Minimized))
-      _bandeja.ShowBalloonTip (6000, "Encomenda entregue",
-          novas.Count == 1 ? $"{Nome (novas[0])} foi entregue." : $"{novas.Count} compras foram entregues.", ToolTipIcon.Info);
+    // Cada novidade no histórico de cada compra vira um aviso (compras recém-importadas não).
+    var novidades = new List<(Pacote P, Evento E)> ();
+    foreach (var p in _pacotes)
+      if (antes.TryGetValue (p, out var a) && p.Eventos.Count > 0)
+      {
+        // Só o que é mais novo que o último evento conhecido (histórico antigo que a loja passou a mostrar não conta).
+        var novos = p.Eventos.Where (e => e.Quando >= a.Ultimo && !a.Chaves.Contains (ChaveEvento (e)))
+            .OrderByDescending (e => e.Quando).ToList ();
+        if (novos.Count > 0)
+          novidades.Add ((p, novos[0]));
+      }
+    if (novidades.Count > 5)
+      Avisar ($"📦 {novidades.Count} encomendas com novidades",
+          string.Join (Environment.NewLine, novidades.Select (n => $"{Nome (n.P)}: {n.E.Descricao}")));
+    else
+      foreach (var (pac, ev) in novidades)
+        Avisar ((pac.Entregue ? "✅ " : "📦 ") + Nome (pac), ev.Descricao);
+  }
+
+  private static string ChaveEvento (Evento e) => e.Quando.ToString ("yyyyMMddHHmm") + "|" + e.Descricao.Trim ();
+
+  /// <summary>Mostra um aviso perto do relógio (em fila, se já houver outro na vez).</summary>
+  private void Avisar (string titulo, string texto)
+  {
+    // O Windows corta textos longos.
+    if (texto.Length > 250)
+      texto = texto[..247] + "…";
+    _avisos.Enqueue ((titulo, texto));
+    if (!_proximoAviso.Enabled)
+    {
+      MostrarProximoAviso ();
+      _proximoAviso.Start ();
+    }
+  }
+
+  private void MostrarProximoAviso ()
+  {
+    if (!_avisos.TryDequeue (out var aviso))
+    {
+      _proximoAviso.Stop ();
+      return;
+    }
+    _bandeja.ShowBalloonTip (6000, aviso.Titulo, aviso.Texto, ToolTipIcon.Info);
   }
 
   private static string Nome (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
@@ -1695,6 +1736,11 @@ internal sealed class MainForm : Form
     }
     // Excluídas pelo usuário não voltam.
     lidas = lidas.Where (e => !_config.PortariaExcluidos.Contains (e.Chave)).ToList ();
+    // Estava esperando na portaria e agora consta como retirada: avisa.
+    var esperando = _encomendasPortaria.Where (e => !e.Retirado).Select (e => e.Chave).ToHashSet ();
+    foreach (var r in lidas.Where (e => e.Retirado && esperando.Contains (e.Chave)))
+      Avisar ("✅ Encomenda retirada da portaria",
+          r.Descricao + (string.IsNullOrWhiteSpace (r.RetiradoPor) ? "" : $" — retirada por {r.RetiradoPor}"));
     _encomendasPortaria = lidas;
     Cpro.Salvar (lidas);
     AtualizarNaPortaria ();
@@ -1707,9 +1753,8 @@ internal sealed class MainForm : Form
       if (_config.PortariaAvisados.Count > 200)
         _config.PortariaAvisados.RemoveRange (0, _config.PortariaAvisados.Count - 200);
       _config.Salvar ();
-      _bandeja.ShowBalloonTip (6000, "📬 Chegou encomenda na portaria",
-          novas.Count == 1 ? novas[0].Descricao : $"{novas.Count} encomendas para retirar: " + string.Join (" · ", novas.Select (e => e.Descricao)),
-          ToolTipIcon.Info);
+      Avisar ("📬 Chegou encomenda na portaria",
+          novas.Count == 1 ? novas[0].Descricao : $"{novas.Count} encomendas para retirar: " + string.Join (" · ", novas.Select (e => e.Descricao)));
     }
     AtualizarBotaoPortaria ();
     if (_vendoPortaria)
