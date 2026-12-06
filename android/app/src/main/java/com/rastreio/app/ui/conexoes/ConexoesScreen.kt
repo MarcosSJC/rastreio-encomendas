@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.rastreio.app.data.conexoes.Loja
+import com.rastreio.app.data.conexoes.Navegador
 import com.rastreio.app.ui.comum.Selo
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
@@ -101,10 +102,18 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
         AlertDialog(
             onDismissRequest = { desconectando = null },
             title = { Text("Desconectar ${loja.nome}?") },
-            text = { Text("O app para de ler ${if (loja == Loja.PORTARIA) "a portaria" else "as compras da ${loja.nome}"}. As que já estão na lista continuam lá.") },
+            text = {
+                Text(
+                    "O app sai da sua conta ${if (loja == Loja.PORTARIA) "do CPRO" else "da ${loja.nome}"} e para de ler " +
+                        "${if (loja == Loja.PORTARIA) "a portaria" else "as compras"}. As que já estão na lista continuam lá.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    escopo.launch { repo.conectada(loja, false) }
+                    escopo.launch {
+                        repo.conectada(loja, false)
+                        Navegador.sair(loja)
+                    }
                     desconectando = null
                 }) { Text("Desconectar") }
             },

@@ -47,6 +47,18 @@ enum class Loja(
         }
     }
 
+    /** Sites onde fica o login da loja (para sair da conta ao desconectar). */
+    val sites: List<String>
+        get() = when (this) {
+            SHOPEE -> listOf("https://shopee.com.br")
+            AMAZON -> listOf("https://www.amazon.com.br")
+            MERCADO_LIVRE -> listOf("https://www.mercadolivre.com.br", "https://myaccount.mercadolivre.com.br")
+            SAMSUNG -> listOf("https://shop.samsung.com", "https://account.samsung.com")
+            ULTRAFARMA -> listOf("https://www.ultrafarma.com.br")
+            RASTREAE -> listOf("https://rastreae.com.br")
+            PORTARIA -> listOf("https://acessar.cpro.com.br")
+        }
+
     /** Domínio principal ("www.amazon.com.br" → "amazon.com.br"): o login pode ser em outro subdomínio. */
     val dominio: String
         get() = Uri.parse(pagina).host.orEmpty().let {

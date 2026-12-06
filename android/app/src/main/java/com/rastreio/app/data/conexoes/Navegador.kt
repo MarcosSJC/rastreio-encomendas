@@ -198,6 +198,36 @@ class Navegador private constructor(private val web: WebView) {
             return true
         }
 
+        /**
+         * Sai da conta da loja neste app: expira os cookies dos sites dela (no próprio site e no domínio
+         * principal) e apaga o que a página guardou (localStorage, onde o Rastreaê guarda o login).
+         */
+        suspend fun sair(loja: Loja) = withContext(Dispatchers.Main) {
+            val cm = CookieManager.getInstance()
+            // O login pode estar num caminho do site (Samsung: cookies em "/br"): olha também a página da loja.
+            for (endereco in loja.sites + loja.pagina) {
+                val u = Uri.parse(endereco)
+                val host = u.host.orEmpty()
+                val partes = host.split('.')
+                // "shop.samsung.com" → "samsung.com"; "www.amazon.com.br" → "amazon.com.br"
+                val dominio = (if (partes.size > 2 && host.endsWith(".com.br")) partes.takeLast(3) else partes.takeLast(2))
+                    .joinToString(".")
+                val caminhos = mutableListOf("/")
+                u.pathSegments.fold("") { acc, seg -> "$acc/$seg".also { caminhos += it } }
+                val nomes = cm.getCookie(endereco).orEmpty().split(';')
+                    .map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.toSet()
+                for (nome in nomes) {
+                    for (caminho in caminhos) {
+                        for (dom in listOf("", "; Domain=$host", "; Domain=.$dominio")) {
+                            cm.setCookie("${u.scheme}://$host$caminho", "$nome=; Max-Age=0; Path=$caminho$dom")
+                        }
+                    }
+                }
+                android.webkit.WebStorage.getInstance().deleteOrigin("${u.scheme}://$host")
+            }
+            cm.flush()
+        }
+
         /** Grava os cookies (o login) no disco. */
         fun guardarLogin() = CookieManager.getInstance().flush()
 
