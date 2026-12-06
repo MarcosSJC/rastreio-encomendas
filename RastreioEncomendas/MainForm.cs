@@ -1039,7 +1039,10 @@ internal sealed class MainForm : Form
     }
   }
 
-  /// <summary>Duplo clique na divisória: largura para caber o texto inteiro (título e todas as linhas).</summary>
+  /// <summary>
+  ///     Duplo clique na divisória: largura para caber o texto das linhas (o título pode ficar cortado;
+  ///     só conta quando a lista está vazia).
+  /// </summary>
   private void CaberTexto (ListView lv, int coluna)
   {
     if (coluna < 0 || coluna >= lv.Columns.Count)
@@ -1048,7 +1051,7 @@ internal sealed class MainForm : Form
     var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
     var titulo = TextRenderer.MeasureText (lv.Columns[coluna].Text, negrito, Size.Empty, flags).Width
                  + ((lv == _lista || lv == _portaria || lv == _avisosLista) ? Px (16) + 4 : 0) + 12;
-    var maior = titulo;
+    var maior = lv.Items.Count == 0 ? titulo : 0;
     foreach (ListViewItem item in lv.Items)
     {
       var texto = coluna < item.SubItems.Count ? item.SubItems[coluna].Text : "";
