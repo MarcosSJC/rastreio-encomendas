@@ -102,6 +102,14 @@ class ListaViewModel(
     private val _mensagens = Channel<String>(Channel.BUFFERED)
     val mensagens: Flow<String> = _mensagens.receiveAsFlow()
 
+    init {
+        // Atualiza ao abrir o app, como no PC (voltar de outra tela não conta: o ViewModel continua o mesmo).
+        // Se a última atualização foi há pouco (segundo plano, por exemplo), não precisa de outra.
+        viewModelScope.launch {
+            if (System.currentTimeMillis() - config.atual().atualizadoEm > 10 * 60_000L) atualizar()
+        }
+    }
+
     override fun atualizar() {
         if (_atualizando.value) return
         viewModelScope.launch {

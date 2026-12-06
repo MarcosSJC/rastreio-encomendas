@@ -14,8 +14,14 @@ data class PacoteEntity(
     val transportadora: String,
     /** Chave usada na consulta quando não é o próprio código (Samsung: TRACKING_NO do link). */
     val chave: String? = null,
-    /** Página do pedido (Samsung). */
+    /** Página do pedido (Samsung, Mercado Livre, Amazon…). */
     val link: String? = null,
+    /** Número do pedido na loja quando a compra veio da conta (Samsung). */
+    val pedido: String? = null,
+    /** Código da transportadora quando o código do app é o pedido (Amazon: "TBR…"). */
+    val rastreio: String? = null,
+    /** Página de rastreio da transportadora, para abrir no navegador (Ultrafarma, Samsung). */
+    val linkRastreio: String? = null,
     /** Previsão como a loja escreve. */
     val previsao: String? = null,
     val previsaoInicio: Long? = null,

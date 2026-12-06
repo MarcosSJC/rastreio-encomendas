@@ -1,0 +1,246 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "a98ee2ea00fbe30c1bcc312b8b9cd2e2",
+    "entities": [
+      {
+        "tableName": "pacotes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `codigo` TEXT NOT NULL, `apelido` TEXT NOT NULL, `transportadora` TEXT NOT NULL, `chave` TEXT, `link` TEXT, `pedido` TEXT, `rastreio` TEXT, `linkRastreio` TEXT, `previsao` TEXT, `previsaoInicio` INTEGER, `previsaoFim` INTEGER, `dataCompra` INTEGER, `consultadoEm` INTEGER, `erro` TEXT, `arquivado` INTEGER NOT NULL, `finalizado` INTEGER NOT NULL, `ultimoEvento` TEXT, `ultimoEventoEm` INTEGER, `criadoEm` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codigo",
+            "columnName": "codigo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "apelido",
+            "columnName": "apelido",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transportadora",
+            "columnName": "transportadora",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chave",
+            "columnName": "chave",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "link",
+            "columnName": "link",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pedido",
+            "columnName": "pedido",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rastreio",
+            "columnName": "rastreio",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "linkRastreio",
+            "columnName": "linkRastreio",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "previsao",
+            "columnName": "previsao",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "previsaoInicio",
+            "columnName": "previsaoInicio",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "previsaoFim",
+            "columnName": "previsaoFim",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "dataCompra",
+            "columnName": "dataCompra",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "consultadoEm",
+            "columnName": "consultadoEm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "erro",
+            "columnName": "erro",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "arquivado",
+            "columnName": "arquivado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finalizado",
+            "columnName": "finalizado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimoEvento",
+            "columnName": "ultimoEvento",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ultimoEventoEm",
+            "columnName": "ultimoEventoEm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "criadoEm",
+            "columnName": "criadoEm",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "eventos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `pacoteId` INTEGER NOT NULL, `posicao` INTEGER NOT NULL, `quando` INTEGER NOT NULL, `descricao` TEXT NOT NULL, FOREIGN KEY(`pacoteId`) REFERENCES `pacotes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pacoteId",
+            "columnName": "pacoteId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "posicao",
+            "columnName": "posicao",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quando",
+            "columnName": "quando",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "descricao",
+            "columnName": "descricao",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_eventos_pacoteId",
+            "unique": false,
+            "columnNames": [
+              "pacoteId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_eventos_pacoteId` ON `${TABLE_NAME}` (`pacoteId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "pacotes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "pacoteId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "avisos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `quando` INTEGER NOT NULL, `titulo` TEXT NOT NULL, `texto` TEXT NOT NULL, `refs` TEXT NOT NULL, `lido` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quando",
+            "columnName": "quando",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titulo",
+            "columnName": "titulo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "texto",
+            "columnName": "texto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "refs",
+            "columnName": "refs",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lido",
+            "columnName": "lido",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a98ee2ea00fbe30c1bcc312b8b9cd2e2')"
+    ]
+  }
+}

@@ -24,6 +24,7 @@ class PacotesRepository(
     private val dao: PacoteDao,
     private val avisos: AvisosRepository,
     private val config: ConfiguracoesRepository,
+    private val lojas: SincronizacaoLojas,
 ) {
     private val trava = Mutex()
 
@@ -68,6 +69,11 @@ class PacotesRepository(
     /** Consulta uma encomenda só (botão Atualizar do detalhe). */
     suspend fun atualizarUma(id: Long) {
         val p = dao.get(id) ?: return
+        // Compra de uma conta (Mercado Livre, Amazon…): a atualização é a da loja inteira.
+        if (lojas.daConta(p)) {
+            atualizarTudo()
+            return
+        }
         trava.withLock { consultar(p) }
     }
 
@@ -78,20 +84,27 @@ class PacotesRepository(
     suspend fun atualizarTudo(): Int {
         val novidades = mutableListOf<Pair<PacoteEntity, EventoEntity>>()
         trava.withLock {
-            val alvo = dao.todos().filter { !it.arquivado && !it.entregue }
-            for (p in alvo) {
-                // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso.
-                val antes = dao.eventos(p.id)
-                val chaves = antes.map(::chaveEvento).toSet()
-                val ultimo = antes.maxOfOrNull { it.quando } ?: Long.MIN_VALUE
-                val depois = consultar(p)
-                if (p.consultadoEm == null) continue // primeira consulta: não é novidade
+            val c = config.atual()
+            // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso
+            // (compras recém-importadas ou consultadas pela primeira vez não).
+            val antes = dao.todos().filter { it.consultadoEm != null }.associate { p ->
+                val ev = dao.eventos(p.id)
+                p.id to (ev.map(::chaveEvento).toSet() to (ev.maxOfOrNull { it.quando } ?: Long.MIN_VALUE))
+            }
+
+            // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
+            lojas.antes(c)
+            for (p in dao.todos().filter { !it.arquivado && !it.entregue && !lojas.daConta(it) }) consultar(p)
+            lojas.depois(c)
+            config.atualizadoAgora()
+
+            for (p in dao.todos()) {
+                val (chaves, ultimo) = antes[p.id] ?: continue
                 val novos = dao.eventos(p.id)
                     .filter { it.quando >= ultimo && chaveEvento(it) !in chaves }
                     .sortedByDescending { it.quando }
-                if (novos.isNotEmpty()) novidades += depois to novos.first()
+                if (novos.isNotEmpty()) novidades += p to novos.first()
             }
-            config.atualizadoAgora()
         }
 
         val c = config.atual()
@@ -118,7 +131,12 @@ class PacotesRepository(
 
     suspend fun arquivar(ids: List<Long>, arquivar: Boolean) = dao.arquivar(ids, arquivar)
 
-    suspend fun excluir(ids: List<Long>) = dao.excluir(ids)
+    /** Exclui; compras das contas das lojas não voltam na próxima leitura (como os …Ignorados do PC). */
+    suspend fun excluir(ids: List<Long>) {
+        val todos = dao.todos().filter { it.id in ids }
+        config.ignorar(todos.filter { lojas.daConta(it) || it.pedido != null }.flatMap { listOfNotNull(it.codigo, it.chave, it.pedido) })
+        dao.excluir(ids)
+    }
 
     /** Consulta a loja/transportadora e salva (o ConsultarAsync do PC). Devolve o pacote salvo. */
     private suspend fun consultar(p: PacoteEntity): PacoteEntity {

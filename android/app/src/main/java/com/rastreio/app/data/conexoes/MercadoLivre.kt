@@ -1,0 +1,129 @@
+package com.rastreio.app.data.conexoes
+
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Uma compra em andamento lida da página "Minhas compras" do Mercado Livre. */
+data class CompraMl(val id: String, val titulo: String, val status: String, val previsao: String, val link: String?)
+
+/**
+ * Lê as compras em andamento do Mercado Livre com o login guardado pelo navegador interno.
+ * A página "Minhas compras" já vem com os dados dentro dela (script __NORDIC_RENDERING_CTX__).
+ */
+object MercadoLivre {
+    const val TRANSPORTADORA = "Mercado Livre"
+    const val PAGINA_COMPRAS = "https://myaccount.mercadolivre.com.br/my_purchases/list"
+
+    /** Compras em andamento, ou null se o login expirou. */
+    suspend fun lerCompras(nav: Navegador): List<CompraMl>? {
+        if (!nav.navegar(PAGINA_COMPRAS)) Navegador.naoRespondeu("O Mercado Livre")
+        val u = nav.url ?: return null
+        if (!u.host.orEmpty().startsWith("myaccount.", true) || !u.path.orEmpty().contains("my_purchases", true)) {
+            return null // caiu na tela de login
+        }
+        repeat(10) {
+            val script = nav.js("(() => { const e = document.getElementById('__NORDIC_RENDERING_CTX__'); return e ? e.textContent : null; })()")
+            if (!script.isNullOrEmpty()) return extrair(script)
+            delay(500)
+        }
+        Navegador.erro("Não reconheci a página de compras do Mercado Livre.")
+    }
+
+    /** Texto visível de uma página do Mercado Livre (para achar a data da compra). */
+    suspend fun textoDaPagina(nav: Navegador, url: String): String? {
+        if (!nav.navegar(url)) return null
+        delay(1500) // a página termina de montar
+        return nav.js("document.body ? document.body.innerText : null")
+    }
+
+    /** Tira as compras das listas em andamento (tudo menos "past-list" e "loading-list"). */
+    internal fun extrair(script: String): List<CompraMl> {
+        val marca = "_n.ctx.r="
+        val i = script.indexOf(marca)
+        if (i < 0) Navegador.erro("Não reconheci a página de compras do Mercado Livre.")
+        val inicio = i + marca.length
+        val raiz = Json.parseToJsonElement(script.substring(inicio, fimDoJson(script, inicio)))
+
+        val compras = mutableListOf<CompraMl>()
+        val vistos = mutableSetOf<String>()
+        for (lista in todos(raiz) { texto(it, "uiType") == "list" }) {
+            val id = texto(lista, "id").orEmpty()
+            if (!id.endsWith("-list") || id == "past-list" || id == "loading-list") continue
+            for (item in todos(lista) { texto(it, "uiType") == "list-item" }) {
+                val rotulo = texto((item as JsonObject)["data"], "srLabel")
+                if (rotulo.isNullOrBlank()) continue
+                val status = textoDoBloco(item, "list-item-pill").orEmpty()
+                val previsao = textoDoBloco(item, "paragraph-").orEmpty()
+                val link = todos(item) { texto(it, "redirectUrl")?.contains("/status") == true }
+                    .firstNotNullOfOrNull { texto(it, "redirectUrl") }
+                // Uma compra pode virar vários pacotes (packId); cada pacote é uma linha.
+                val pacoteId = todos(item) { texto(it, "pack_id") != null }.firstNotNullOfOrNull { texto(it, "pack_id") }
+                val compraId = pacoteId
+                    ?: todos(item) { texto(it, "purchase_id") != null }.firstNotNullOfOrNull { texto(it, "purchase_id") }
+                    ?: texto(item, "id") ?: rotulo
+                if (!vistos.add(compraId)) continue
+
+                var titulo = rotulo
+                val corte = if (status.isNotEmpty()) rotulo.indexOf(", $status") else -1
+                if (corte > 0) titulo = rotulo.substring(0, corte)
+                compras += CompraMl(compraId, titulo.trim(), status.trim(), previsao.trim(), link)
+            }
+        }
+        return compras
+    }
+
+    /** Onde termina o objeto JSON que começa em [inicio] (conta chaves fora das aspas). */
+    private fun fimDoJson(s: String, inicio: Int): Int {
+        var nivel = 0
+        var aspas = false
+        var escape = false
+        for (k in inicio until s.length) {
+            val c = s[k]
+            if (aspas) {
+                when {
+                    escape -> escape = false
+                    c == '\\' -> escape = true
+                    c == '"' -> aspas = false
+                }
+                continue
+            }
+            when (c) {
+                '"' -> aspas = true
+                '{', '[' -> nivel++
+                '}', ']' -> if (--nivel == 0) return k + 1
+            }
+        }
+        return s.length
+    }
+
+    private fun texto(e: JsonElement?, nome: String): String? {
+        val v = (e as? JsonObject)?.get(nome) as? JsonPrimitive ?: return null
+        return if (v.isString || v.content.toDoubleOrNull() != null) v.content else null
+    }
+
+    private fun textoDoBloco(raiz: JsonElement, prefixoId: String): String? =
+        todos(raiz) { texto(it, "id").orEmpty().startsWith(prefixoId) }
+            .map { texto((it as JsonObject)["data"], "text") }
+            .firstOrNull { !it.isNullOrBlank() }
+
+    /** Todos os objetos (em profundidade, na ordem do documento) que passam no filtro. */
+    private fun todos(e: JsonElement, filtro: (JsonElement) -> Boolean): Sequence<JsonElement> = sequence {
+        val pilha = ArrayDeque<JsonElement>()
+        pilha.addLast(e)
+        while (pilha.isNotEmpty()) {
+            val atual = pilha.removeLast()
+            when (atual) {
+                is JsonObject -> {
+                    if (filtro(atual)) yield(atual)
+                    atual.values.reversed().forEach { pilha.addLast(it) }
+                }
+                is JsonArray -> atual.reversed().forEach { pilha.addLast(it) }
+                else -> Unit
+            }
+        }
+    }
+}

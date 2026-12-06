@@ -211,6 +211,12 @@ fun DetalheConteudo(
                             p.link?.let { link ->
                                 DropdownMenuItem(text = { Text("Abrir página do pedido") }, onClick = { menu = false; aoAbrirLink(link) })
                             }
+                            p.linkRastreio?.let { link ->
+                                DropdownMenuItem(text = { Text("Rastrear na transportadora") }, onClick = { menu = false; aoAbrirLink(link) })
+                            }
+                            p.rastreio?.let { codigo ->
+                                DropdownMenuItem(text = { Text("Copiar código da transportadora ($codigo)") }, onClick = { menu = false; aoCopiar(codigo) })
+                            }
                             DropdownMenuItem(text = { Text("Renomear") }, onClick = { menu = false; aoRenomear() })
                             val pode = p.arquivado || p.podeArquivar
                             DropdownMenuItem(

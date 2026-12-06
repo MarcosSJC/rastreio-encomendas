@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -45,7 +46,16 @@ data class Config(
     val ordem: Ordem = Ordem.ATUALIZACAO,
     val ordemCrescente: Boolean = false,
     val atualizadoEm: Long = 0,
+    /** Lojas conectadas (nomes de [com.rastreio.app.data.conexoes.Loja]). */
+    val conectadas: Set<String> = emptySet(),
+    /** Compras das lojas que o usuário excluiu (código, chave ou pedido): não voltam na próxima leitura. */
+    val ignorados: Set<String> = emptySet(),
+    /** Portaria: encomendas já avisadas (as mais recentes) e as excluídas pelo usuário. */
+    val portariaAvisados: List<String> = emptyList(),
+    val portariaExcluidos: Set<String> = emptySet(),
 ) {
+    fun conectada(loja: com.rastreio.app.data.conexoes.Loja) = loja.name in conectadas
+
     val telegramPronto: Boolean get() = telegramAtivo && telegramChat != 0L && telegramToken.isNotBlank()
 
     companion object {
@@ -78,6 +88,10 @@ class ConfiguracoesRepository(context: Context) {
         val ORDEM = stringPreferencesKey("ordem")
         val CRESCENTE = booleanPreferencesKey("ordem_crescente")
         val ATUALIZADO = longPreferencesKey("atualizado_em")
+        val CONECTADAS = stringSetPreferencesKey("lojas_conectadas")
+        val IGNORADOS = stringSetPreferencesKey("ignorados")
+        val PORTARIA_AVISADOS = stringPreferencesKey("portaria_avisados")
+        val PORTARIA_EXCLUIDOS = stringSetPreferencesKey("portaria_excluidos")
     }
 
     val config: Flow<Config> = store.data
@@ -96,6 +110,10 @@ class ConfiguracoesRepository(context: Context) {
                 ordem = Ordem.entries.firstOrNull { it.name == p[K.ORDEM] } ?: Ordem.ATUALIZACAO,
                 ordemCrescente = p[K.CRESCENTE] ?: false,
                 atualizadoEm = p[K.ATUALIZADO] ?: 0,
+                conectadas = p[K.CONECTADAS] ?: emptySet(),
+                ignorados = p[K.IGNORADOS] ?: emptySet(),
+                portariaAvisados = p[K.PORTARIA_AVISADOS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
+                portariaExcluidos = p[K.PORTARIA_EXCLUIDOS] ?: emptySet(),
             )
         }
 
@@ -110,6 +128,25 @@ class ConfiguracoesRepository(context: Context) {
     suspend fun ordem(o: Ordem, crescente: Boolean) = store.edit {
         it[K.ORDEM] = o.name
         it[K.CRESCENTE] = crescente
+    }
+
+    suspend fun conectada(loja: com.rastreio.app.data.conexoes.Loja, v: Boolean) = store.edit {
+        val atual = it[K.CONECTADAS] ?: emptySet()
+        it[K.CONECTADAS] = if (v) atual + loja.name else atual - loja.name
+    }
+
+    suspend fun ignorar(chaves: Collection<String>) = store.edit {
+        it[K.IGNORADOS] = (it[K.IGNORADOS] ?: emptySet()) + chaves.filter { c -> c.isNotBlank() }
+    }
+
+    /** Guarda só as 200 mais recentes, como no PC. */
+    suspend fun portariaAvisados(chaves: List<String>) = store.edit {
+        val todas = ((it[K.PORTARIA_AVISADOS]?.split('\n') ?: emptyList()) + chaves).filter { c -> c.isNotEmpty() }
+        it[K.PORTARIA_AVISADOS] = todas.takeLast(200).joinToString("\n")
+    }
+
+    suspend fun portariaExcluir(chaves: Collection<String>) = store.edit {
+        it[K.PORTARIA_EXCLUIDOS] = (it[K.PORTARIA_EXCLUIDOS] ?: emptySet()) + chaves
     }
 
     suspend fun telegramAtivo(v: Boolean) = store.edit { it[K.TG_ATIVO] = v }

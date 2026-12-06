@@ -23,11 +23,17 @@ Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03
 - **Telegram**: os avisos chegam também por um bot criado por você no @BotFather (mesmo passo a passo do PC).
 - Tema claro/escuro (e, se quiser, as cores do papel de parede).
 
-## Ainda não (próximas etapas)
+## Contas conectadas (menu ⋮ → Conectar lojas)
 
-Os botões **Conectar** do PC (Shopee, Amazon, Mercado Livre, Ultrafarma, Samsung, Rastreaê) e a **portaria (CPRO)**.
-No celular eles vão funcionar do mesmo jeito: login no site oficial dentro do app e leitura da página de pedidos.
-Cada um precisa ser testado com a sua conta, então entram um de cada vez.
+Os mesmos botões **Conectar** do PC: **Shopee, Amazon, Mercado Livre, Samsung, Ultrafarma, Rastreaê e a
+portaria (CPRO)**. O site da loja abre dentro do app, você entra com e-mail e senha (a senha vai só para a loja)
+e o login fica guardado no navegador interno. A partir daí cada atualização abre as páginas de pedidos escondidas
+e traz as compras para a lista, como no PC (só as do último mês; as concluídas não são reabertas).
+
+- Login pelo botão do Google não funciona dentro de apps (o Google bloqueia): use e-mail e senha.
+- Login expirado: a loja volta para "Não conectado" e as compras dela mostram o aviso.
+- Portaria: menu ⋮ → 📬 Portaria, com aviso quando chega e quando é retirada.
+- Compra de uma loja excluída da lista não volta na próxima leitura.
 
 ## Como rodar
 
@@ -47,9 +53,12 @@ Linha de comando: `./gradlew :app:assembleDebug` gera `app/build/outputs/apk/deb
 ```
 app/src/main/java/com/rastreio/app/
 ├── data/fontes/        Correios.kt, Shopee.kt, Samsung.kt, Telegram.kt (portados do C#)
+├── data/conexoes/      contas das lojas: Navegador (WebView escondido), Amazon, MercadoLivre, ShopeeConta,
+│                       SamsungConta, Ultrafarma, Rastreae, Cpro (portados do C#)
+├── data/SincronizacaoLojas.kt  traz as compras das contas para a lista
 ├── data/               PacotesRepository (Adicionar, ConsultarAsync, AtualizarTudoAsync), AvisosRepository, Configuracoes
 ├── data/local/         banco Room: pacotes, eventos, avisos
 ├── modelo/             Lojas (selos) e Situacao (Entregue, PodeArquivar, Cancelado)
 ├── work/               atualização em segundo plano e notificações
-└── ui/                 telas: lista, adicionar, detalhe, avisos, configurações
+└── ui/                 telas: lista, adicionar, detalhe, avisos, configurações, conexões, portaria
 ```

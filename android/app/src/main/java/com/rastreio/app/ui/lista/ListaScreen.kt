@@ -94,6 +94,8 @@ fun ListaScreen(
     aoAbrir: (Long) -> Unit,
     aoAbrirAvisos: () -> Unit,
     aoAbrirConfiguracoes: () -> Unit,
+    aoAbrirConexoes: () -> Unit = {},
+    aoAbrirPortaria: () -> Unit = {},
 ) {
     val c = appContainer()
     val vm: ListaViewModel = viewModel(
@@ -110,10 +112,11 @@ fun ListaScreen(
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    // Atualiza ao abrir, como no PC.
-    LaunchedEffect(Unit) { vm.atualizar() }
 
-    ListaConteudo(estado, atualizando, snackbar, vm, aoAdicionar, aoEscanear, aoAbrir, aoAbrirAvisos, aoAbrirConfiguracoes)
+    ListaConteudo(
+        estado, atualizando, snackbar, vm, aoAdicionar, aoEscanear, aoAbrir, aoAbrirAvisos, aoAbrirConfiguracoes,
+        aoAbrirConexoes, aoAbrirPortaria,
+    )
 }
 
 /** A tela em si, só com o estado (usada também nas prévias). */
@@ -129,6 +132,8 @@ fun ListaConteudo(
     aoAbrir: (Long) -> Unit,
     aoAbrirAvisos: () -> Unit,
     aoAbrirConfiguracoes: () -> Unit,
+    aoAbrirConexoes: () -> Unit = {},
+    aoAbrirPortaria: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var menuOrdem by remember { mutableStateOf(false) }
@@ -169,6 +174,8 @@ fun ListaConteudo(
                                 onClick = { menu = false; vm.mostrarArquivados(!estado.filtros.mostrarArquivados) },
                             )
                             HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Conectar lojas") }, onClick = { menu = false; aoAbrirConexoes() })
+                            DropdownMenuItem(text = { Text("📬 Portaria") }, onClick = { menu = false; aoAbrirPortaria() })
                             DropdownMenuItem(text = { Text("Configurações") }, onClick = { menu = false; aoAbrirConfiguracoes() })
                         }
                         DropdownMenu(expanded = menuOrdem, onDismissRequest = { menuOrdem = false }) {
@@ -334,7 +341,7 @@ private fun Vazio(estado: EstadoLista) {
     Text(
         when {
             estado.filtros.mostrarArquivados -> "Nenhuma compra arquivada."
-            estado.vazio -> "Cole um código de rastreio (Correios ou Shopee) ou o link da Samsung no botão Adicionar para começar."
+            estado.vazio -> "Cole um código de rastreio (Correios ou Shopee) ou o link da Samsung no botão Adicionar, ou conecte suas lojas no menu ⋮ → Conectar lojas."
             else -> "Nada com esses filtros."
         },
         style = MaterialTheme.typography.bodyLarge,
