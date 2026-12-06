@@ -1,5 +1,15 @@
 package com.rastreio.app.ui.lista
 
+import com.rastreio.app.modelo.etapa
+import com.rastreio.app.modelo.Etapa
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import com.rastreio.app.data.conexoes.Loja
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,7 +39,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -46,7 +55,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -293,14 +301,20 @@ private fun LinhaDeStatus(estado: EstadoLista, atualizando: Boolean) {
 /** Botões "Conectar lojas" e "Portaria" (no lugar dos filtros A caminho / Entregues). */
 @Composable
 private fun Atalhos(estado: EstadoLista, aoAbrirConexoes: () -> Unit, aoAbrirPortaria: () -> Unit) {
+    // No padrão do botão Adicionar: cheios na cor principal, cantos arredondados.
+    val cores = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    )
+    val forma = RoundedCornerShape(16.dp)
+    val sombra = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = aoAbrirConexoes, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Outlined.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Conectar lojas", maxLines = 1)
+        Button(onClick = aoAbrirConexoes, modifier = Modifier.weight(1f).height(52.dp), colors = cores, shape = forma, elevation = sombra) {
+            val conectadas = Loja.entries.count { estado.config.conectada(it) }
+            Text(if (conectadas > 0) "🛍️ Lojas ($conectadas)" else "🛍️ Conectar lojas", maxLines = 1, fontWeight = FontWeight.SemiBold)
         }
-        OutlinedButton(onClick = aoAbrirPortaria, modifier = Modifier.weight(1f)) {
-            Text(if (estado.portariaAguardando > 0) "📬 Portaria (${estado.portariaAguardando})" else "📬 Portaria", maxLines = 1)
+        Button(onClick = aoAbrirPortaria, modifier = Modifier.weight(1f).height(52.dp), colors = cores, shape = forma, elevation = sombra) {
+            Text(if (estado.portariaAguardando > 0) "📬 Portaria (${estado.portariaAguardando})" else "📬 Portaria", maxLines = 1, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -383,6 +397,10 @@ private fun CartaoPacote(
                 .fillMaxWidth()
                 .combinedClickable(onClick = aoAbrir, onLongClick = { menu = true }),
         ) {
+            val cor = corDaEtapa(p.etapa)
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                // Faixa na cor da etapa: dá para ver de longe o que está chegando.
+                Box(Modifier.width(5.dp).fillMaxHeight().background(cor))
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                 Selo(p.transportadora)
                 Spacer(Modifier.width(12.dp))
@@ -400,6 +418,8 @@ private fun CartaoPacote(
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    EtiquetaEtapa(p.etapa)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${p.icone} ${p.textoStatus}",
@@ -428,6 +448,7 @@ private fun CartaoPacote(
                     }
                 }
             }
+            }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val pode = p.arquivado || p.podeArquivar
@@ -439,4 +460,33 @@ private fun CartaoPacote(
             DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; aoExcluir() })
         }
     }
+}
+
+/** Cor de cada etapa; no escuro, tons mais claros para ler sobre o fundo roxo. */
+@Composable
+private fun corDaEtapa(e: Etapa): Color {
+    val escuro = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (e) {
+        Etapa.ENTREGUE -> if (escuro) Color(0xFF4ADE80) else Color(0xFF16A34A)
+        Etapa.SAIU -> if (escuro) Color(0xFFFBBF24) else Color(0xFFD97706)
+        Etapa.RETIRAR -> if (escuro) Color(0xFFC084FC) else Color(0xFF9333EA)
+        Etapa.TRANSITO -> if (escuro) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        Etapa.PREPARANDO -> if (escuro) Color(0xFFA5A1B8) else Color(0xFF6B6680)
+        Etapa.PROBLEMA -> if (escuro) Color(0xFFF87171) else Color(0xFFDC2626)
+        Etapa.CONSULTANDO -> if (escuro) Color(0xFF7E7894) else Color(0xFF9A95AD)
+    }
+}
+
+@Composable
+private fun EtiquetaEtapa(e: Etapa) {
+    val cor = corDaEtapa(e)
+    Text(
+        e.texto.uppercase(),
+        color = cor,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .background(cor.copy(alpha = 0.16f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }

@@ -78,7 +78,8 @@ class PreviasTest {
         entreguesParaArquivar = pacotes.filter { it.entregue },
         novidades = setOf(2L),
         avisosNaoLidos = 2,
-        config = Config(atualizadoEm = t(6, 10), intervaloMinutos = 60),
+        config = Config(atualizadoEm = t(6, 10), intervaloMinutos = 60, conectadas = setOf("SHOPEE", "AMAZON", "SAMSUNG")),
+        portariaAguardando = 2,
     )
 
     private fun lista(tema: Tema, arquivo: String) {

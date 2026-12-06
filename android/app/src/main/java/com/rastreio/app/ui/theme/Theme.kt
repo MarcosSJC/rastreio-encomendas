@@ -22,51 +22,76 @@ import androidx.compose.ui.platform.LocalContext
 import com.rastreio.app.data.Tema
 
 // Mesma paleta do app de Windows (e do Sempre Online).
-private val Primary = Color(0xFF6200EE)
 private val PrimaryVariant = Color(0xFF3700B3)
-private val Secondary = Color(0xFF03DAC5)
 private val Delivered = Color(0xFF00897B)
 private val ErrorRed = Color(0xFFC62828)
+private val Ciano = Color(0xFF09F8E3)
+private val FundoEscuro = Color(0xFF1F1A30)
+private val FundoEscuroBaixo = Color(0xFF1F1A30)
+
+// Claro no mesmo estilo do escuro: barra roxo-escuro, fundo lavanda bem clara e destaques em verde-água
+// (o ciano do escuro é claro demais para texto sobre branco).
+private val Agua = Color(0xFF00A396)
+private val TextoClaro = Color(0xFF1F1A30)
 
 private val Claro = lightColorScheme(
-    primary = Primary,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEADDFF),
-    onPrimaryContainer = Color(0xFF21005D),
-    secondary = Secondary,
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFFB8F5EE),
+    primary = Agua,
+    onPrimary = Color(0xFF06201F),
+    primaryContainer = Agua,
+    onPrimaryContainer = Color(0xFF06201F),
+    secondary = Agua,
+    onSecondary = Color(0xFF06201F),
+    secondaryContainer = Color(0xFFCDF5F0),
     onSecondaryContainer = Color(0xFF00201D),
     tertiary = Delivered,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFB2DFDB),
+    tertiaryContainer = Color(0xFFCDF5F0),
     onTertiaryContainer = Color(0xFF00201C),
     error = ErrorRed,
-    background = Color(0xFFFBFDFF),
-    onBackground = Color(0xFF212121),
+    background = Color(0xFFF6F4FB),
+    onBackground = TextoClaro,
     surface = Color.White,
-    onSurface = Color(0xFF212121),
-    onSurfaceVariant = Color(0xFF5F6B7A),
-    surfaceVariant = Color(0xFFE1E1E1),
-    outlineVariant = Color(0xFFCDD0D6),
+    onSurface = TextoClaro,
+    surfaceVariant = Color(0xFFECE9F5),
+    onSurfaceVariant = Color(0xFF5E5873),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8F7FC),
+    surfaceContainer = Color(0xFFF2F0F8),
+    surfaceContainerHigh = Color(0xFFECE9F5),
+    surfaceContainerHighest = Color(0xFFE6E2F1),
+    outline = Color(0xFF8C86A0),
+    outlineVariant = Color(0xFFD9D4E8),
 )
 
 private val Escuro = darkColorScheme(
-    primary = Color(0xFFBB86FC),
-    onPrimary = Color(0xFF21005D),
-    primaryContainer = PrimaryVariant,
-    onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = Secondary,
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF005048),
+    // Ciano vivo (Tiffany) nos botões e links, sobre o fundo roxo-escuro.
+    primary = Ciano,
+    onPrimary = Color(0xFF0B2226),
+    primaryContainer = Ciano,
+    onPrimaryContainer = Color(0xFF0B2226),
+    secondary = Ciano,
+    onSecondary = Color(0xFF0B2226),
+    secondaryContainer = Color(0xFF14524F),
     onSecondaryContainer = Color(0xFFB8F5EE),
-    tertiary = Color(0xFF4DB6AC),
+    tertiary = Color(0xFF4DD9CB),
     onTertiary = Color(0xFF00201C),
-    tertiaryContainer = Color(0xFF00504A),
-    onTertiaryContainer = Color(0xFFB2DFDB),
+    tertiaryContainer = Color(0xFF14524F),
+    onTertiaryContainer = Color(0xFFB8F5EE),
     error = Color(0xFFEF9A9A),
-    background = Color(0xFF121212),
-    surface = Color(0xFF1E1E1E),
+    // Roxo-escuro azulado (não preto), cartões um tom acima.
+    background = FundoEscuro,
+    onBackground = Color(0xFFECEAF4),
+    surface = Color(0xFF312847),
+    onSurface = Color(0xFFECEAF4),
+    surfaceVariant = Color(0xFF3A314E),
+    onSurfaceVariant = Color(0xFFA9A3BC),
+    surfaceContainerLowest = Color(0xFF241E37),
+    surfaceContainerLow = Color(0xFF2B2440),
+    surfaceContainer = Color(0xFF312847),
+    surfaceContainerHigh = Color(0xFF352D4B),
+    surfaceContainerHighest = Color(0xFF3A314E),
+    outline = Color(0xFF7E7894),
+    outlineVariant = Color(0xFF453C5C),
 )
 
 /** Cores extras do app: barra de título, destaque de novidade e fundo degradê. */
@@ -80,7 +105,7 @@ data class CoresExtras(
 )
 
 val LocalCoresExtras = staticCompositionLocalOf {
-    CoresExtras(PrimaryVariant, Color.White, Color(0xFFFFE9A8), Delivered, Brush.verticalGradient(listOf(Color.White, Color.White)))
+    CoresExtras(PrimaryVariant, Color.White, Color(0xFFFFF1C2), Delivered, Brush.verticalGradient(listOf(Color.White, Color.White)))
 }
 
 @Composable
@@ -103,20 +128,29 @@ fun RastreioTheme(tema: Tema = Tema.SISTEMA, coresDoSistema: Boolean = false, co
     }
     val extras = if (escuro) {
         CoresExtras(
-            barra = if (coresDoSistema) esquema.surfaceContainer else Color(0xFF2A1A4A),
+            barra = if (coresDoSistema) esquema.surfaceContainer else FundoEscuro,
             noBarra = Color.White,
-            novidade = Color(0xFF4A3F1A),
-            entregue = Color(0xFF4DB6AC),
-            fundo = Brush.verticalGradient(listOf(esquema.background, esquema.background)),
+            novidade = Color(0xFF5C4F22),
+            entregue = Color(0xFF4DD9CB),
+            // Cor lisa da referência (roxo-escuro azulado).
+            fundo = if (coresDoSistema) {
+                Brush.verticalGradient(listOf(esquema.background, esquema.background))
+            } else {
+                Brush.verticalGradient(listOf(FundoEscuro, FundoEscuroBaixo))
+            },
         )
     } else {
         CoresExtras(
-            barra = if (coresDoSistema) esquema.primary else PrimaryVariant,
+            barra = if (coresDoSistema) esquema.primary else FundoEscuro,
             noBarra = if (coresDoSistema) esquema.onPrimary else Color.White,
-            novidade = Color(0xFFFFE9A8),
+            novidade = Color(0xFFFFF1C2),
             entregue = Delivered,
-            // Degradê do fundo da janela do PC.
-            fundo = Brush.verticalGradient(listOf(Color(0xFFFBFDFF), Color(0xFFCFDEEF))),
+            // Lavanda bem clara, puxando para o roxo da barra.
+            fundo = if (coresDoSistema) {
+                Brush.verticalGradient(listOf(esquema.background, esquema.background))
+            } else {
+                Brush.verticalGradient(listOf(Color(0xFFF6F4FB), Color(0xFFE9E5F5)))
+            },
         )
     }
     MaterialTheme(colorScheme = esquema, typography = Typography()) {

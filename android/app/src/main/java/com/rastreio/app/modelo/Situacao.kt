@@ -38,3 +38,30 @@ val PacoteEntity.textoStatus: String
             texto
         }
     }
+
+/** Etapa da entrega, para a etiqueta colorida do cartão. */
+enum class Etapa(val texto: String) {
+    ENTREGUE("Entregue"),
+    SAIU("Saiu para entrega"),
+    RETIRAR("Retirar"),
+    TRANSITO("Em trânsito"),
+    PREPARANDO("Preparando"),
+    PROBLEMA("Problema"),
+    CONSULTANDO("Consultando"),
+}
+
+val PacoteEntity.etapa: Etapa
+    get() {
+        val t = ultimoEvento.orEmpty().lowercase()
+        return when {
+            entregue -> Etapa.ENTREGUE
+            cancelado || erro != null ||
+                Regex("devolv|ausente|não entregue|nao entregue|extravi|reembols|tentativa|recusad|atras").containsMatchIn(t) -> Etapa.PROBLEMA
+            Regex("saiu para entrega|em rota|out for delivery|a caminho do (seu )?endereço").containsMatchIn(t) -> Etapa.SAIU
+            Regex("retirada|retirar|disponível para|aguardando retirada").containsMatchIn(t) -> Etapa.RETIRAR
+            ultimoEvento == null -> Etapa.CONSULTANDO
+            Regex("faturad|separa|preparand|aprovad|confirmad|pagamento|pedido (feito|realizado|recebido)|aguardando (envio|postagem)|nota fiscal")
+                .containsMatchIn(t) -> Etapa.PREPARANDO
+            else -> Etapa.TRANSITO
+        }
+    }

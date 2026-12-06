@@ -17,6 +17,20 @@ class SituacaoTest {
     private fun millis(d: LocalDate) = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Test
+    fun etapaDoCartao() {
+        assertEquals(Etapa.ENTREGUE, p("Pedido entregue").etapa)
+        assertEquals(Etapa.SAIU, p("Pedido saiu para entrega").etapa)
+        assertEquals(Etapa.SAIU, p("Objeto saiu para entrega ao destinatário").etapa)
+        assertEquals(Etapa.RETIRAR, p("Objeto aguardando retirada no endereço indicado").etapa)
+        assertEquals(Etapa.TRANSITO, p("Objeto em transferência - por favor aguarde").etapa)
+        assertEquals(Etapa.PREPARANDO, p("Faturado").etapa)
+        assertEquals(Etapa.PREPARANDO, p("Em separação").etapa)
+        assertEquals(Etapa.PROBLEMA, p("Cancelado pelo vendedor").etapa)
+        assertEquals(Etapa.PROBLEMA, p("Devolvida ao remetente").etapa)
+        assertEquals(Etapa.CONSULTANDO, p(null).etapa)
+    }
+
+    @Test
     fun regrasDeEntregueEArquivar() {
         assertTrue(p("Pedido entregue").entregue)
         assertTrue(p("Entregue ao destinatário").entregue)
