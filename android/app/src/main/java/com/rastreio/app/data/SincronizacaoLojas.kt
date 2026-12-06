@@ -82,7 +82,7 @@ class SincronizacaoLojas(
     /** Login expirou: a loja volta a "Conectar" e as compras dela mostram o aviso. */
     private suspend fun expirou(loja: Loja) {
         config.conectada(loja, false)
-        val erro = "Login da ${loja.nome} expirou — toque em Conectar ${loja.nome} (menu ⋮ → Conectar lojas)."
+        val erro = "Login da ${loja.nome} expirou — conecte de novo em Conectar lojas."
         for (p in dao.todos().filter { daLoja(loja, it) && !it.finalizado && !it.arquivado }) dao.atualizar(p.copy(erro = erro))
     }
 
@@ -91,7 +91,7 @@ class SincronizacaoLojas(
     private suspend fun portaria(c: Config) {
         var lidas = Navegador.usar(context) { Cpro.ler(this) } ?: run {
             config.conectada(Loja.PORTARIA, false)
-            avisos.avisar("Portaria desconectada", "O login do CPRO expirou. Conecte de novo no menu ⋮ → Conectar lojas.", emptyList())
+            avisos.avisar("Portaria desconectada", "O login do CPRO expirou. Conecte de novo em Conectar lojas.", emptyList())
             return
         }
         // Excluídas pelo usuário não voltam.

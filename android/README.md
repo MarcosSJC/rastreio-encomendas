@@ -23,7 +23,7 @@ Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03
 - **Telegram**: os avisos chegam também por um bot criado por você no @BotFather (mesmo passo a passo do PC).
 - Tema claro/escuro (e, se quiser, as cores do papel de parede).
 
-## Contas conectadas (menu ⋮ → Conectar lojas)
+## Contas conectadas (botão Conectar lojas)
 
 Os mesmos botões **Conectar** do PC: **Shopee, Amazon, Mercado Livre, Samsung, Ultrafarma, Rastreaê e a
 portaria (CPRO)**. O site da loja abre dentro do app, você entra com e-mail e senha (a senha vai só para a loja)
@@ -32,7 +32,7 @@ e traz as compras para a lista, como no PC (só as do último mês; as concluíd
 
 - Login pelo botão do Google não funciona dentro de apps (o Google bloqueia): use e-mail e senha.
 - Login expirado: a loja volta para "Não conectado" e as compras dela mostram o aviso.
-- Portaria: menu ⋮ → 📬 Portaria, com aviso quando chega e quando é retirada.
+- Portaria: botão 📬 Portaria (mostra quantas aguardam retirada), com aviso quando chega e quando é retirada.
 - Compra de uma loja excluída da lista não volta na próxima leitura.
 
 ## Como rodar

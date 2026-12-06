@@ -16,7 +16,6 @@ import com.rastreio.app.ui.detalhe.DetalheConteudo
 import com.rastreio.app.ui.lista.AcoesLista
 import com.rastreio.app.ui.lista.EstadoLista
 import com.rastreio.app.ui.lista.ListaConteudo
-import com.rastreio.app.ui.lista.Situacao
 import com.rastreio.app.ui.theme.RastreioTheme
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +64,6 @@ class PreviasTest {
     private val nada = object : AcoesLista {
         override fun atualizar() {}
         override fun mostrarArquivados(v: Boolean) {}
-        override fun situacao(s: Situacao?) {}
         override fun alternarLoja(loja: String) {}
         override fun ordenar(o: Ordem) {}
         override fun arquivar(ps: List<PacoteEntity>, arquivar: Boolean) {}

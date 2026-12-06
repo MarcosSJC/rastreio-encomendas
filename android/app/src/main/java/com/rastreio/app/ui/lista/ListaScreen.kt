@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -45,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -99,7 +101,7 @@ fun ListaScreen(
 ) {
     val c = appContainer()
     val vm: ListaViewModel = viewModel(
-        factory = viewModelFactory { initializer { ListaViewModel(c.pacotes, c.avisos, c.config) } },
+        factory = viewModelFactory { initializer { ListaViewModel(c.pacotes, c.avisos, c.config, c.portaria) } },
     )
     val estado by vm.estado.collectAsStateWithLifecycle()
     val atualizando by vm.atualizando.collectAsStateWithLifecycle()
@@ -174,8 +176,6 @@ fun ListaConteudo(
                                 onClick = { menu = false; vm.mostrarArquivados(!estado.filtros.mostrarArquivados) },
                             )
                             HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Conectar lojas") }, onClick = { menu = false; aoAbrirConexoes() })
-                            DropdownMenuItem(text = { Text("📬 Portaria") }, onClick = { menu = false; aoAbrirPortaria() })
                             DropdownMenuItem(text = { Text("Configurações") }, onClick = { menu = false; aoAbrirConfiguracoes() })
                         }
                         DropdownMenu(expanded = menuOrdem, onDismissRequest = { menuOrdem = false }) {
@@ -227,7 +227,10 @@ fun ListaConteudo(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "status") { LinhaDeStatus(estado, atualizando) }
-                if (estado.lojas.size > 1 || estado.filtros.situacao != null || estado.filtros.lojas.isNotEmpty()) {
+                if (!estado.filtros.mostrarArquivados) {
+                    item(key = "atalhos") { Atalhos(estado, aoAbrirConexoes, aoAbrirPortaria) }
+                }
+                if (estado.lojas.size > 1 || estado.filtros.lojas.isNotEmpty()) {
                     item(key = "filtros") { Filtros(estado, vm) }
                 }
                 if (!estado.filtros.mostrarArquivados && estado.entreguesParaArquivar.isNotEmpty()) {
@@ -287,21 +290,27 @@ private fun LinhaDeStatus(estado: EstadoLista, atualizando: Boolean) {
     }
 }
 
+/** Botões "Conectar lojas" e "Portaria" (no lugar dos filtros A caminho / Entregues). */
+@Composable
+private fun Atalhos(estado: EstadoLista, aoAbrirConexoes: () -> Unit, aoAbrirPortaria: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = aoAbrirConexoes, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Outlined.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Conectar lojas", maxLines = 1)
+        }
+        OutlinedButton(onClick = aoAbrirPortaria, modifier = Modifier.weight(1f)) {
+            Text(if (estado.portariaAguardando > 0) "📬 Portaria (${estado.portariaAguardando})" else "📬 Portaria", maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun Filtros(estado: EstadoLista, vm: AcoesLista) {
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!estado.filtros.mostrarArquivados) {
-            Situacao.entries.forEach { s ->
-                FilterChip(
-                    selected = estado.filtros.situacao == s,
-                    onClick = { vm.situacao(if (estado.filtros.situacao == s) null else s) },
-                    label = { Text(s.texto) },
-                )
-            }
-        }
         estado.lojas.forEach { loja ->
             FilterChip(
                 selected = loja in estado.filtros.lojas,
@@ -341,7 +350,7 @@ private fun Vazio(estado: EstadoLista) {
     Text(
         when {
             estado.filtros.mostrarArquivados -> "Nenhuma compra arquivada."
-            estado.vazio -> "Cole um código de rastreio (Correios ou Shopee) ou o link da Samsung no botão Adicionar, ou conecte suas lojas no menu ⋮ → Conectar lojas."
+            estado.vazio -> "Cole um código de rastreio (Correios ou Shopee) ou o link da Samsung no botão Adicionar, ou conecte suas lojas no botão Conectar lojas."
             else -> "Nada com esses filtros."
         },
         style = MaterialTheme.typography.bodyLarge,

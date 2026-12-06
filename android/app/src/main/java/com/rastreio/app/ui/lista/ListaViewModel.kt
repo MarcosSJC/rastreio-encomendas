@@ -6,6 +6,7 @@ import com.rastreio.app.data.Config
 import com.rastreio.app.data.ConfiguracoesRepository
 import com.rastreio.app.data.Ordem
 import com.rastreio.app.data.PacotesRepository
+import com.rastreio.app.data.PortariaRepository
 import com.rastreio.app.data.AvisosRepository
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.entregue
@@ -22,12 +23,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Situacao(val texto: String) { A_CAMINHO("A caminho"), ENTREGUES("Entregues") }
-
 /** O que o usuário escolheu na tela (não fica salvo). */
 data class Filtros(
     val mostrarArquivados: Boolean = false,
-    val situacao: Situacao? = null,
     val lojas: Set<String> = emptySet(),
     /** Entregues que ele disse "agora não" para arquivar. */
     val semPerguntar: Set<Long> = emptySet(),
@@ -41,6 +39,8 @@ data class EstadoLista(
     val entreguesParaArquivar: List<PacoteEntity> = emptyList(),
     val novidades: Set<Long> = emptySet(),
     val avisosNaoLidos: Int = 0,
+    /** Encomendas esperando na portaria (aparece no botão "Portaria"). */
+    val portariaAguardando: Int = 0,
     val filtros: Filtros = Filtros(),
     val config: Config = Config(),
     val vazio: Boolean = false,
@@ -50,7 +50,6 @@ data class EstadoLista(
 interface AcoesLista {
     fun atualizar()
     fun mostrarArquivados(v: Boolean)
-    fun situacao(s: Situacao?)
     fun alternarLoja(loja: String)
     fun ordenar(o: Ordem)
     fun arquivar(ps: List<PacoteEntity>, arquivar: Boolean)
@@ -62,6 +61,7 @@ class ListaViewModel(
     private val pacotes: PacotesRepository,
     avisos: AvisosRepository,
     private val config: ConfiguracoesRepository,
+    portaria: PortariaRepository,
 ) : ViewModel(), AcoesLista {
     private val filtros = MutableStateFlow(Filtros())
 
@@ -70,16 +70,10 @@ class ListaViewModel(
         avisos.naoLidos,
         config.config,
         filtros,
-    ) { todos, naoLidos, c, f ->
+        portaria.encomendas,
+    ) { todos, naoLidos, c, f, naPortaria ->
         val base = todos.filter { it.arquivado == f.mostrarArquivados }
         val visiveis = base
-            .filter { p ->
-                when (f.situacao) {
-                    null -> true
-                    Situacao.A_CAMINHO -> !p.entregue
-                    Situacao.ENTREGUES -> p.entregue
-                }
-            }
             .filter { f.lojas.isEmpty() || it.transportadora in f.lojas }
             .sortedWith(Formatos.comparador(c.ordem).let { if (c.ordemCrescente) it else it.reversed() })
         EstadoLista(
@@ -90,6 +84,7 @@ class ListaViewModel(
             entreguesParaArquivar = todos.filter { !it.arquivado && it.entregue && it.id !in f.semPerguntar },
             novidades = naoLidos.flatMap { it.pacoteIds }.toSet(),
             avisosNaoLidos = naoLidos.size,
+            portariaAguardando = naPortaria.count { !it.retirado },
             filtros = f,
             config = c,
             vazio = todos.isEmpty(),
@@ -126,8 +121,7 @@ class ListaViewModel(
         }
     }
 
-    override fun mostrarArquivados(v: Boolean) = filtros.update { it.copy(mostrarArquivados = v, lojas = emptySet(), situacao = null) }
-    override fun situacao(s: Situacao?) = filtros.update { it.copy(situacao = s) }
+    override fun mostrarArquivados(v: Boolean) = filtros.update { it.copy(mostrarArquivados = v, lojas = emptySet()) }
     override fun alternarLoja(loja: String) = filtros.update {
         it.copy(lojas = if (loja in it.lojas) it.lojas - loja else it.lojas + loja)
     }
