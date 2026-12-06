@@ -16,6 +16,8 @@ internal static class Theme
   internal static readonly Color Error = ColorTranslator.FromHtml ("#C62828");
   /// <summary>Fundo das linhas alternadas nas listas (cinza claro).</summary>
   internal static readonly Color Zebra = ColorTranslator.FromHtml ("#E1E1E1");
+  /// <summary>Fundo das encomendas com aviso ainda não lido.</summary>
+  internal static readonly Color Novidade = ColorTranslator.FromHtml ("#FFE9A8");
 
   /// <summary>Faixa com os títulos das colunas (cinza um pouco mais escuro que as linhas).</summary>
   internal static readonly Color Cabecalho = ColorTranslator.FromHtml ("#CDD0D6");

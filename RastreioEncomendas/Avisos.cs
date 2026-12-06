@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace RastreioEncomendas;
 
 /// <summary>Um aviso que apareceu perto do relógio, guardado para consultar depois.</summary>
-internal sealed record AvisoSalvo (DateTime Quando, string Titulo, string Texto);
+/// <remarks><see cref="Refs" />: encomendas que geraram o aviso ("pacote:código" ou "portaria:chave").</remarks>
+internal sealed record AvisoSalvo (DateTime Quando, string Titulo, string Texto, List<string>? Refs = null);
 
 /// <summary>Histórico dos avisos (arquivo local, só neste PC).</summary>
 internal static class Avisos

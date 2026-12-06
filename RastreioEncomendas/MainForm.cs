@@ -121,7 +121,9 @@ internal sealed class MainForm : Form
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Sair", null, (_, _) => Sair ());
 
-    _bandeja.Icon = IconeBandeja () ?? Icon;
+    _iconeNormal = IconeBandeja (false) ?? Icon;
+    _iconeAlerta = IconeBandeja (true) ?? _iconeNormal;
+    _bandeja.Icon = _iconeNormal;
     _bandeja.Text = "Rastreio de Encomendas";
     _bandeja.ContextMenuStrip = menu;
     // Clique no ícone perto do relógio: mostra o app; se já está na tela, esconde.
@@ -135,6 +137,8 @@ internal sealed class MainForm : Form
         MostrarJanela ();
     };
     _bandeja.BalloonTipClicked += (_, _) => MostrarJanela ();
+    if (_avisosSalvos.Any (a => a.Quando > _config.AvisosVistosAte) && _iconeAlerta is not null)
+      _bandeja.Icon = _iconeAlerta;
     _bandeja.Visible = true;
   }
 
@@ -142,7 +146,9 @@ internal sealed class MainForm : Form
   ///     Ícone perto do relógio: o mesmo desenho, com o fundo roxo preenchendo o quadrado todo (no ícone
   ///     normal sobra uma borda transparente e ele parece miúdo ali).
   /// </summary>
-  private Icon? IconeBandeja ()
+  private Icon? _iconeNormal, _iconeAlerta;
+
+  private Icon? IconeBandeja (bool alerta)
   {
     try
     {
@@ -184,6 +190,20 @@ internal sealed class MainForm : Form
         caminho.CloseFigure ();
         g.FillPath (fundo, caminho);
         g.DrawImage (original, new Rectangle (0, 0, lado, lado));
+        if (alerta)
+        {
+          // Aviso não lido: bolinha vermelha com "!" no canto de cima, à direita.
+          var d = lado * 0.58f;
+          var bola = new RectangleF (lado - d, 0, d, d);
+          using (var vermelho = new SolidBrush (Color.FromArgb (229, 57, 53)))
+            g.FillEllipse (vermelho, bola);
+          using (var borda = new Pen (Color.White, Math.Max (1f, lado / 16f)))
+            g.DrawEllipse (borda, bola);
+          using var fonte = new Font ("Segoe UI", d * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel);
+          using var formato = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+          g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+          g.DrawString ("!", fonte, Brushes.White, new RectangleF (bola.X, bola.Y + d * 0.03f, bola.Width, bola.Height), formato);
+        }
       }
       return Icon.FromHandle (bmp.GetHicon ());
     }
@@ -873,7 +893,15 @@ internal sealed class MainForm : Form
       var texto = selecionado ? SystemColors.HighlightText : e.Item.ForeColor;
       using (var b = new SolidBrush (fundo))
         e.Graphics.FillRectangle (b, e.Bounds);
-      var area = new Rectangle (e.Bounds.X + (e.ColumnIndex == 0 ? 4 : 6), e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
+      // Linha com aviso não lido e selecionada: o azul cobriria o amarelo, então fica uma faixa amarela à esquerda.
+      var recuo = 0;
+      if (selecionado && e.Item.BackColor == Theme.Novidade && e.Item.SubItems[0] == e.SubItem)
+      {
+        recuo = Px (6);
+        using var faixa = new SolidBrush (Theme.Novidade);
+        e.Graphics.FillRectangle (faixa, e.Bounds.X, e.Bounds.Y, recuo, e.Bounds.Height);
+      }
+      var area = new Rectangle (e.Bounds.X + recuo + (e.ColumnIndex == 0 ? 4 : 6), e.Bounds.Y, e.Bounds.Width - recuo - 10, e.Bounds.Height);
       if (lv == _lista && e.ColumnIndex == ColLoja)
       {
         // Selo da loja antes do nome.
@@ -1129,12 +1157,14 @@ internal sealed class MainForm : Form
   private void PreencherLista ()
   {
     var selecionado = (_lista.SelectedItems.Count > 0 ? _lista.SelectedItems[0].Tag as Pacote : null)?.Codigo;
+    var novidades = RefsNaoLidas ();
     _lista.BeginUpdate ();
     _lista.Items.Clear ();
     foreach (var p in PacotesVisiveis ())
     {
       var item = new ListViewItem (Celulas (p)) { Tag = p };
-      item.BackColor = _lista.Items.Count % 2 == 0 ? Color.White : Theme.Zebra;
+      item.BackColor = novidades.Contains (RefPacote (p)) ? Theme.Novidade
+          : _lista.Items.Count % 2 == 0 ? Color.White : Theme.Zebra;
       if (p.Arquivado)
         item.ForeColor = Theme.Muted;
       else if (p.Erro is not null)
@@ -1437,22 +1467,44 @@ internal sealed class MainForm : Form
       }
     if (novidades.Count > 5)
       Avisar ($"📦 {novidades.Count} encomendas com novidades",
-          string.Join (Environment.NewLine, novidades.Select (n => $"{Nome (n.P)}: {n.E.Descricao}")));
+          string.Join (Environment.NewLine, novidades.Select (n => $"{Nome (n.P)}: {n.E.Descricao}")),
+          novidades.Select (n => RefPacote (n.P)));
     else
       foreach (var (pac, ev) in novidades)
-        Avisar ((pac.Entregue ? "✅ " : "📦 ") + Nome (pac), ev.Descricao);
+        Avisar ((pac.Entregue ? "✅ " : "📦 ") + Nome (pac), ev.Descricao, new[] { RefPacote (pac) });
+  }
+
+  private static string RefPacote (Pacote p) => "pacote:" + p.Codigo;
+  private static string RefPortaria (EncomendaPortaria e) => "portaria:" + e.Chave;
+
+  /// <summary>Encomendas com aviso ainda não lido (só some ao abrir "Avisos").</summary>
+  private HashSet<string> RefsNaoLidas () =>
+      _avisosSalvos.Where (a => a.Quando > _config.AvisosVistosAte && a.Refs is not null)
+          .SelectMany (a => a.Refs!).ToHashSet ();
+
+  /// <summary>Ícone da bandeja, botão "Avisos" e cor das encomendas conforme os avisos não lidos.</summary>
+  private void AtualizarDestaques ()
+  {
+    var naoLidos = _avisosSalvos.Count (a => a.Quando > _config.AvisosVistosAte);
+    var icone = naoLidos > 0 ? _iconeAlerta : _iconeNormal;
+    if (icone is not null && _bandeja.Icon != icone)
+      _bandeja.Icon = icone;
+    AtualizarBotaoAvisos ();
+    PreencherLista ();
+    if (_vendoPortaria)
+      PreencherPortaria ();
   }
 
   private static string ChaveEvento (Evento e) => e.Quando.ToString ("yyyyMMddHHmm") + "|" + e.Descricao.Trim ();
 
   /// <summary>Mostra um aviso perto do relógio (em fila, se já houver outro na vez).</summary>
-  private void Avisar (string titulo, string texto)
+  private void Avisar (string titulo, string texto, IEnumerable<string>? refs = null)
   {
     // O Windows corta textos longos.
     if (texto.Length > 250)
       texto = texto[..247] + "…";
     _avisos.Enqueue ((titulo, texto));
-    _avisosSalvos.Add (new AvisoSalvo (DateTime.Now, titulo, texto));
+    _avisosSalvos.Add (new AvisoSalvo (DateTime.Now, titulo, texto, refs?.ToList ()));
     Avisos.Salvar (_avisosSalvos);
     if (_vendoAvisos)
     {
@@ -1460,7 +1512,7 @@ internal sealed class MainForm : Form
       _config.Salvar ();
       PreencherAvisos ();
     }
-    AtualizarBotaoAvisos ();
+    AtualizarDestaques ();
     if (!_proximoAviso.Enabled)
     {
       MostrarProximoAviso ();
@@ -1623,7 +1675,7 @@ internal sealed class MainForm : Form
     // Abriu o histórico: tudo que estava nele conta como visto.
     _config.AvisosVistosAte = DateTime.Now;
     _config.Salvar ();
-    AtualizarBotaoAvisos ();
+    AtualizarDestaques ();
     AtualizarBotaoPortaria ();
     _avisosLista.Focus ();
   }
@@ -1701,7 +1753,7 @@ internal sealed class MainForm : Form
       _avisosSalvos.Remove (a);
     Avisos.Salvar (_avisosSalvos);
     PreencherAvisos ();
-    AtualizarBotaoAvisos ();
+    AtualizarDestaques ();
   }
 
   /// <summary>Botão direito no título de uma coluna dos avisos: ordenar ou filtrar.</summary>
@@ -1825,6 +1877,7 @@ internal sealed class MainForm : Form
   private void PreencherPortaria ()
   {
     var selecionada = _portaria.SelectedItems.Count > 0 ? (_portaria.SelectedItems[0].Tag as EncomendaPortaria)?.Chave : null;
+    var novidades = RefsNaoLidas ();
     _portaria.BeginUpdate ();
     _portaria.Items.Clear ();
     foreach (var e in PortariaVisiveis ())
@@ -1833,7 +1886,8 @@ internal sealed class MainForm : Form
       _portaria.Items.Add (new ListViewItem (CelulasPortaria (e, arquivada))
       {
         Tag = e,
-        BackColor = _portaria.Items.Count % 2 == 0 ? Color.White : Theme.Zebra,
+        BackColor = novidades.Contains (RefPortaria (e)) ? Theme.Novidade
+            : _portaria.Items.Count % 2 == 0 ? Color.White : Theme.Zebra,
         ForeColor = arquivada ? Theme.Muted : e.Retirado ? Theme.Delivered : Theme.Primary
       });
     }
@@ -1964,7 +2018,8 @@ internal sealed class MainForm : Form
     var esperando = _encomendasPortaria.Where (e => !e.Retirado).Select (e => e.Chave).ToHashSet ();
     foreach (var r in lidas.Where (e => e.Retirado && esperando.Contains (e.Chave)))
       Avisar ("✅ Encomenda retirada da portaria",
-          r.Descricao + (string.IsNullOrWhiteSpace (r.RetiradoPor) ? "" : $" — retirada por {r.RetiradoPor}"));
+          r.Descricao + (string.IsNullOrWhiteSpace (r.RetiradoPor) ? "" : $" — retirada por {r.RetiradoPor}"),
+          new[] { RefPortaria (r) });
     _encomendasPortaria = lidas;
     Cpro.Salvar (lidas);
     AtualizarNaPortaria ();
@@ -1978,7 +2033,8 @@ internal sealed class MainForm : Form
         _config.PortariaAvisados.RemoveRange (0, _config.PortariaAvisados.Count - 200);
       _config.Salvar ();
       Avisar ("📬 Chegou encomenda na portaria",
-          novas.Count == 1 ? novas[0].Descricao : $"{novas.Count} encomendas para retirar: " + string.Join (" · ", novas.Select (e => e.Descricao)));
+          novas.Count == 1 ? novas[0].Descricao : $"{novas.Count} encomendas para retirar: " + string.Join (" · ", novas.Select (e => e.Descricao)),
+          novas.Select (RefPortaria));
     }
     AtualizarBotaoPortaria ();
     if (_vendoPortaria)
