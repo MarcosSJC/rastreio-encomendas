@@ -58,8 +58,8 @@ internal sealed class MainForm : Form
   private bool _escondidoNoInicio;
 
   /// <summary>Compras entregues (não arquivadas) esperando a pergunta "Quer arquivar?".</summary>
-  private readonly List<Pacote> _entreguesParaPerguntar = new ();
-  private bool _perguntando;
+  /// <summary>Entregues já avisadas perto do relógio (para não repetir o aviso).</summary>
+  private readonly HashSet<string> _entreguesAvisadas = new ();
   private bool _atualizando;
   private bool _sair;
   private bool _avisouBandeja;
@@ -70,6 +70,8 @@ internal sealed class MainForm : Form
   public MainForm ()
   {
     _pacotes = Armazenamento.Carregar ();
+    // As que já estavam entregues ao abrir o app não geram aviso de novo.
+    _entreguesAvisadas.UnionWith (_pacotes.Where (p => p.Entregue).Select (p => p.Codigo));
 
     Text = "Rastreio de Encomendas";
     Font = new Font ("Segoe UI", 10f);
@@ -112,7 +114,7 @@ internal sealed class MainForm : Form
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Sair", null, (_, _) => Sair ());
 
-    _bandeja.Icon = Icon;
+    _bandeja.Icon = IconeBandeja () ?? Icon;
     _bandeja.Text = "Rastreio de Encomendas";
     _bandeja.ContextMenuStrip = menu;
     // Clique no ícone perto do relógio: mostra o app; se já está na tela, esconde.
@@ -127,6 +129,61 @@ internal sealed class MainForm : Form
     };
     _bandeja.BalloonTipClicked += (_, _) => MostrarJanela ();
     _bandeja.Visible = true;
+  }
+
+  /// <summary>
+  ///     Ícone perto do relógio: o mesmo desenho, com o fundo roxo preenchendo o quadrado todo (no ícone
+  ///     normal sobra uma borda transparente e ele parece miúdo ali).
+  /// </summary>
+  private Icon? IconeBandeja ()
+  {
+    try
+    {
+      using var s = typeof (MainForm).Assembly.GetManifestResourceStream ("Rastreio.ico");
+      if (s is null)
+        return null;
+      using var leitor = new BinaryReader (s);
+      s.Position = 4;
+      int qtd = leitor.ReadUInt16 (), maior = -1, pos = 0, tam = 0;
+      for (var i = 0; i < qtd; i++)
+      {
+        int l = leitor.ReadByte ();
+        leitor.ReadBytes (7);
+        var bytes = leitor.ReadInt32 ();
+        var onde = leitor.ReadInt32 ();
+        l = l == 0 ? 256 : l;
+        if (l > maior)
+          (maior, tam, pos) = (l, bytes, onde);
+      }
+      s.Position = pos;
+      using var original = new Bitmap (new MemoryStream (leitor.ReadBytes (tam)));
+      var lado = Px (16);
+      using var bmp = new Bitmap (lado, lado);
+      using (var g = Graphics.FromImage (bmp))
+      {
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        // Fundo roxo (mesmas cores do desenho) ocupando o quadrado todo, com cantos pouco arredondados;
+        // por cima, o desenho no tamanho normal.
+        using var fundo = new System.Drawing.Drawing2D.LinearGradientBrush (new Rectangle (0, 0, lado, lado),
+            original.GetPixel (original.Width / 2, original.Height * 12 / 256),
+            original.GetPixel (original.Width / 2, original.Height * 244 / 256), 90f);
+        var r = lado / 4f;
+        using var caminho = new System.Drawing.Drawing2D.GraphicsPath ();
+        caminho.AddArc (0, 0, r, r, 180, 90);
+        caminho.AddArc (lado - r, 0, r, r, 270, 90);
+        caminho.AddArc (lado - r, lado - r, r, r, 0, 90);
+        caminho.AddArc (0, lado - r, r, r, 90, 90);
+        caminho.CloseFigure ();
+        g.FillPath (fundo, caminho);
+        g.DrawImage (original, new Rectangle (0, 0, lado, lado));
+      }
+      return Icon.FromHandle (bmp.GetHicon ());
+    }
+    catch
+    {
+      return null;
+    }
   }
 
   protected override void SetVisibleCore (bool value)
@@ -154,7 +211,6 @@ internal sealed class MainForm : Form
     // Se o app começou escondido, o layout ainda não tem a largura real (o título do histórico ficava "Hist…").
     _raiz?.PerformLayout ();
     AjustarColunas ();
-    BeginInvoke (PerguntarArquivarEntregues);
   }
 
   private void Sair ()
@@ -1287,47 +1343,14 @@ internal sealed class MainForm : Form
     _atualizar.Enabled = true;
     _atualizando = false;
 
-    // Toda atualização: perguntar de novo pelas entregues que ainda não foram arquivadas.
-    var novas = _pacotes.Where (p => p.Entregue && !p.Arquivado && !_entreguesParaPerguntar.Contains (p)).ToList ();
-    if (novas.Count == 0)
-      return;
-    _entreguesParaPerguntar.AddRange (novas);
-    if (Visible && WindowState != FormWindowState.Minimized)
-      PerguntarArquivarEntregues ();
-    else
-      // Janela escondida: avisa perto do relógio e pergunta quando ele abrir.
+    // Entregue desde a última vez: só avisa perto do relógio (arquivar fica por conta dele, pelo menu).
+    var novas = _pacotes.Where (p => p.Entregue && !p.Arquivado && _entreguesAvisadas.Add (p.Codigo)).ToList ();
+    if (novas.Count > 0 && !(Visible && WindowState != FormWindowState.Minimized))
       _bandeja.ShowBalloonTip (6000, "Encomenda entregue",
           novas.Count == 1 ? $"{Nome (novas[0])} foi entregue." : $"{novas.Count} compras foram entregues.", ToolTipIcon.Info);
   }
 
   private static string Nome (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
-
-  /// <summary>Uma pergunta por compra entregue: arquivar ou deixar na lista.</summary>
-  private void PerguntarArquivarEntregues ()
-  {
-    if (_perguntando)
-      return;
-    _perguntando = true;
-    try
-    {
-      while (_entreguesParaPerguntar.Count > 0)
-      {
-        var p = _entreguesParaPerguntar[0];
-        _entreguesParaPerguntar.RemoveAt (0);
-        if (p.Arquivado || !_pacotes.Contains (p))
-          continue;
-        var resposta = MessageBox.Show (this,
-            $"\"{Nome (p)}\" ({p.Transportadora}) foi entregue.{Environment.NewLine}{Environment.NewLine}Quer arquivar esta compra?",
-            "Encomenda entregue", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (resposta == DialogResult.Yes)
-          Arquivar (p, true);
-      }
-    }
-    finally
-    {
-      _perguntando = false;
-    }
-  }
 
   /// <summary>Traz as compras em andamento do Mercado Livre para a lista e anota mudanças de status.</summary>
   private async Task SincronizarMercadoLivreAsync ()
