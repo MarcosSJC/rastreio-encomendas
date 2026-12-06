@@ -40,6 +40,11 @@ internal sealed class MainForm : Form
   private readonly Button _conectarAmazon = new ();
   private readonly Button _conectarShopee = new ();
   private readonly Button _conectarUltrafarma = new ();
+
+  /// <summary>Botão "Conexões" do rodapé: abre o menu com as lojas por grupo (os botões acima ficam só como estado).</summary>
+  private readonly Button _conexoes = new ();
+
+  private readonly Dictionary<Button, Func<Task>> _acaoConectar = new ();
   private readonly Button _botaoPortaria = new ();
   private readonly Label _titulo = new ();
   private readonly ListaView _portaria = new ();
@@ -732,7 +737,7 @@ internal sealed class MainForm : Form
     conectarMl.Padding = new Padding (10, 2, 10, 2);
     conectarMl.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoMl ();
-    conectarMl.Click += async (_, _) =>
+    _acaoConectar[conectarMl] = async () =>
     {
       bool conectou;
       using (var f = new MercadoLivreForm (Icon))
@@ -751,7 +756,7 @@ internal sealed class MainForm : Form
     _conectarRastreae.Padding = new Padding (10, 2, 10, 2);
     _conectarRastreae.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoRastreae ();
-    _conectarRastreae.Click += async (_, _) =>
+    _acaoConectar[_conectarRastreae] = async () =>
     {
       bool conectou;
       using (var f = new RastreaeForm (Icon))
@@ -771,7 +776,7 @@ internal sealed class MainForm : Form
     _conectarAmazon.Padding = new Padding (10, 2, 10, 2);
     _conectarAmazon.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoAmazon ();
-    _conectarAmazon.Click += async (_, _) =>
+    _acaoConectar[_conectarAmazon] = async () =>
     {
       bool conectou;
       using (var f = new ConexaoForm (Icon, "Amazon", Amazon.PaginaPedidos, Amazon.NaPaginaDePedidos))
@@ -791,7 +796,7 @@ internal sealed class MainForm : Form
     _conectarShopee.Padding = new Padding (10, 2, 10, 2);
     _conectarShopee.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoShopee ();
-    _conectarShopee.Click += async (_, _) =>
+    _acaoConectar[_conectarShopee] = async () =>
     {
       bool conectou;
       using (var f = new ConexaoForm (Icon, "Shopee", ShopeeConta.PaginaCompras, ShopeeConta.NasCompras))
@@ -811,7 +816,7 @@ internal sealed class MainForm : Form
     _conectarUltrafarma.Padding = new Padding (10, 2, 10, 2);
     _conectarUltrafarma.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoUltrafarma ();
-    _conectarUltrafarma.Click += async (_, _) =>
+    _acaoConectar[_conectarUltrafarma] = async () =>
     {
       bool conectou;
       using (var f = new ConexaoForm (Icon, "Ultrafarma", Ultrafarma.PaginaPedidos, Ultrafarma.NosPedidos) { ManterSessao = true })
@@ -834,11 +839,12 @@ internal sealed class MainForm : Form
     Theme.StylePrimaryButton (_atualizar);
     _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
-    rodape.Controls.Add (_conectarShopee, 1, 0);
-    rodape.Controls.Add (_conectarAmazon, 2, 0);
-    rodape.Controls.Add (_conectarUltrafarma, 3, 0);
-    rodape.Controls.Add (_conectarRastreae, 4, 0);
-    rodape.Controls.Add (conectarMl, 5, 0);
+    _conexoes.AutoSize = true;
+    _conexoes.Padding = new Padding (10, 2, 10, 2);
+    _conexoes.Margin = new Padding (0, 0, 8, 0);
+    _conexoes.Click += (_, _) => MostrarMenuConexoes ();
+    AtualizarBotaoConexoes ();
+    rodape.Controls.Add (_conexoes, 5, 0);
     rodape.Controls.Add (_atualizar, 6, 0);
     raiz.Controls.Add (rodape);
   }
@@ -856,6 +862,7 @@ internal sealed class MainForm : Form
       _conectarMl.Text = "Conectar Mercado Livre";
       Theme.StyleOutlineButton (_conectarMl);
     }
+    AtualizarBotaoConexoes ();
   }
 
   private void AtualizarBotaoShopee ()
@@ -870,6 +877,7 @@ internal sealed class MainForm : Form
       _conectarShopee.Text = "Conectar Shopee";
       Theme.StyleOutlineButton (_conectarShopee);
     }
+    AtualizarBotaoConexoes ();
   }
 
   private void AtualizarBotaoAmazon ()
@@ -884,6 +892,44 @@ internal sealed class MainForm : Form
       _conectarAmazon.Text = "Conectar Amazon";
       Theme.StyleOutlineButton (_conectarAmazon);
     }
+    AtualizarBotaoConexoes ();
+  }
+
+  /// <summary>Menu do botão "Conexões": lojas agrupadas (Marketplaces, Farmácias, Transportadoras).</summary>
+  private void MostrarMenuConexoes ()
+  {
+    var menu = new MenuGrande ();
+    foreach (var (grupo, botoes) in new (string, Button[])[]
+             {
+               ("Marketplaces", new[] { _conectarShopee, _conectarAmazon, _conectarMl }),
+               ("Farmácias", new[] { _conectarUltrafarma }),
+               ("Transportadoras", new[] { _conectarRastreae })
+             })
+    {
+      var ligados = botoes.Count (b => b.Text.StartsWith ("✔"));
+      var sub = new ToolStripMenuItem ($"{grupo}  ({ligados} de {botoes.Length})");
+      foreach (var b in botoes)
+      {
+        var item = new ToolStripMenuItem (b.Text);
+        item.Padding = new Padding (item.Padding.Left, 2, item.Padding.Right, 2);
+        var acao = _acaoConectar[b];
+        item.Click += async (_, _) => await acao ();
+        sub.DropDownItems.Add (item);
+      }
+      menu.Items.Add (sub);
+    }
+    menu.Show (_conexoes, new Point (0, 0), ToolStripDropDownDirection.AboveRight);
+  }
+
+  private void AtualizarBotaoConexoes ()
+  {
+    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarUltrafarma, _conectarRastreae }
+        .Count (b => b.Text.StartsWith ("✔"));
+    _conexoes.Text = ligados == 0 ? "🔗  Conectar lojas  ▴" : $"🔗  Conexões ({ligados} conectadas)  ▴";
+    if (ligados == 0)
+      Theme.StyleOutlineButton (_conexoes);
+    else
+      Theme.StyleAccentButton (_conexoes);
   }
 
   private void AtualizarBotaoUltrafarma ()
@@ -898,6 +944,7 @@ internal sealed class MainForm : Form
       _conectarUltrafarma.Text = "Conectar Ultrafarma";
       Theme.StyleOutlineButton (_conectarUltrafarma);
     }
+    AtualizarBotaoConexoes ();
   }
 
   private void AtualizarBotaoRastreae ()
@@ -912,6 +959,7 @@ internal sealed class MainForm : Form
       _conectarRastreae.Text = "Conectar Rastreaê";
       Theme.StyleOutlineButton (_conectarRastreae);
     }
+    AtualizarBotaoConexoes ();
   }
 
   private void ConfigurarLista (ListView lv)
