@@ -1,0 +1,187 @@
+package com.rastreio.app.data
+
+import com.rastreio.app.data.fontes.ConsultaException
+import com.rastreio.app.data.fontes.Correios
+import com.rastreio.app.data.fontes.Evento
+import com.rastreio.app.data.fontes.Samsung
+import com.rastreio.app.data.fontes.Shopee
+import com.rastreio.app.data.local.EventoEntity
+import com.rastreio.app.data.local.PacoteDao
+import com.rastreio.app.data.local.PacoteEntity
+import com.rastreio.app.modelo.Lojas
+import com.rastreio.app.modelo.entregue
+import com.rastreio.app.modelo.nome
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.time.Instant
+import java.time.ZoneId
+
+class PacotesRepository(
+    private val dao: PacoteDao,
+    private val avisos: AvisosRepository,
+    private val config: ConfiguracoesRepository,
+) {
+    private val trava = Mutex()
+
+    fun observarTodos(): Flow<List<PacoteEntity>> = dao.observarTodos()
+    fun observar(id: Long): Flow<PacoteEntity?> = dao.observar(id)
+    fun observarEventos(id: Long): Flow<List<EventoEntity>> = dao.observarEventos(id)
+
+    /**
+     * Cadastra um código ou link (como o AdicionarAsync do PC) e já consulta.
+     * Devolve o id; lança [ConsultaException] com a mensagem para o usuário.
+     */
+    suspend fun adicionar(texto: String, apelido: String): Long {
+        var codigo = texto.trim().replace(" ", "")
+        if (codigo.isEmpty()) throw ConsultaException("Cole ou digite um código.")
+        if (!codigo.startsWith("http", ignoreCase = true)) codigo = codigo.uppercase()
+
+        var novo = PacoteEntity(codigo = codigo, apelido = apelido.trim(), transportadora = Lojas.SHOPEE)
+        val chave = Samsung.chaveDoLink(codigo)
+        when {
+            chave != null -> {
+                // Link "Acompanhe seu pedido" da loja Samsung: o código de verdade vem na primeira consulta.
+                novo = novo.copy(
+                    transportadora = Lojas.SAMSUNG,
+                    chave = chave,
+                    codigo = "Samsung",
+                    link = Samsung.linkDaChave(chave),
+                )
+            }
+            Correios.ehCodigo(codigo) -> novo = novo.copy(transportadora = Lojas.CORREIOS)
+            codigo.startsWith("http", ignoreCase = true) ->
+                throw ConsultaException("Ainda não reconheço esse link. Cole código da Shopee ou dos Correios, ou link da Samsung.")
+        }
+        val existentes = dao.todos()
+        if (existentes.any { it.codigo == codigo || (chave != null && it.chave == chave) }) {
+            throw ConsultaException("Essa encomenda já está na lista.")
+        }
+        val id = dao.inserir(novo)
+        trava.withLock { consultar(novo.copy(id = id)) }
+        return id
+    }
+
+    /** Consulta uma encomenda só (botão Atualizar do detalhe). */
+    suspend fun atualizarUma(id: Long) {
+        val p = dao.get(id) ?: return
+        trava.withLock { consultar(p) }
+    }
+
+    /**
+     * Atualiza todas as encomendas em acompanhamento e gera um aviso para cada novidade
+     * (como o AtualizarTudoAsync do PC). Devolve quantas tiveram novidade.
+     */
+    suspend fun atualizarTudo(): Int {
+        val novidades = mutableListOf<Pair<PacoteEntity, EventoEntity>>()
+        trava.withLock {
+            val alvo = dao.todos().filter { !it.arquivado && !it.entregue }
+            for (p in alvo) {
+                // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso.
+                val antes = dao.eventos(p.id)
+                val chaves = antes.map(::chaveEvento).toSet()
+                val ultimo = antes.maxOfOrNull { it.quando } ?: Long.MIN_VALUE
+                val depois = consultar(p)
+                if (p.consultadoEm == null) continue // primeira consulta: não é novidade
+                val novos = dao.eventos(p.id)
+                    .filter { it.quando >= ultimo && chaveEvento(it) !in chaves }
+                    .sortedByDescending { it.quando }
+                if (novos.isNotEmpty()) novidades += depois to novos.first()
+            }
+            config.atualizadoAgora()
+        }
+
+        val c = config.atual()
+        // "Somente entregas": só avisa quando a compra foi entregue.
+        val avisar = if (c.avisarSoEntregas) novidades.filter { it.first.entregue } else novidades
+        if (avisar.size > 5) {
+            avisos.avisar(
+                "📦 ${avisar.size} encomendas com novidades",
+                avisar.joinToString("\n") { (p, e) -> "${p.nome}: ${e.descricao}" },
+                avisar.map { it.first.id },
+            )
+        } else {
+            for ((p, e) in avisar) {
+                avisos.avisar((if (p.entregue) "✅ " else "📦 ") + p.nome, e.descricao, listOf(p.id))
+            }
+        }
+        return novidades.size
+    }
+
+    suspend fun renomear(id: Long, apelido: String) {
+        val p = dao.get(id) ?: return
+        dao.atualizar(p.copy(apelido = apelido.trim()))
+    }
+
+    suspend fun arquivar(ids: List<Long>, arquivar: Boolean) = dao.arquivar(ids, arquivar)
+
+    suspend fun excluir(ids: List<Long>) = dao.excluir(ids)
+
+    /** Consulta a loja/transportadora e salva (o ConsultarAsync do PC). Devolve o pacote salvo. */
+    private suspend fun consultar(p: PacoteEntity): PacoteEntity {
+        var n = p
+        var eventos: List<Evento>? = null
+        try {
+            when {
+                p.transportadora == Lojas.SAMSUNG && p.chave != null -> {
+                    val r = Samsung.consultar(p.chave)
+                    eventos = r.eventos
+                    n = n.copy(
+                        finalizado = r.entregue,
+                        previsaoInicio = r.previsao,
+                        previsaoFim = r.previsao,
+                        codigo = r.codigo?.takeIf { it.isNotEmpty() } ?: n.codigo,
+                        apelido = n.apelido.ifBlank { r.produto ?: "" },
+                    )
+                }
+                p.transportadora == Lojas.CORREIOS -> {
+                    val lista = Correios.consultar(p.codigo)
+                    if (lista.isEmpty()) {
+                        n = n.copy(erro = "Ainda sem informação nos Correios.", consultadoEm = agora())
+                        dao.atualizar(n)
+                        return n
+                    }
+                    eventos = lista
+                    n = n.copy(finalizado = Correios.entregue(lista.first().descricao))
+                }
+                else -> eventos = Shopee.consultar(p.codigo)
+            }
+            // Primeiro evento = pedido criado.
+            n = n.copy(dataCompra = n.dataCompra ?: inicioDoDia(eventos.last().quando), erro = null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: InterruptedIOException) {
+            n = n.copy(erro = "A ${p.transportadora} não respondeu — tento de novo depois.")
+        } catch (_: IOException) {
+            n = n.copy(erro = "Sem conexão com a ${p.transportadora} — tento de novo depois.")
+        } catch (e: ConsultaException) {
+            n = n.copy(erro = e.message)
+        } catch (_: Exception) {
+            n = n.copy(erro = "Resposta inesperada da ${p.transportadora}.")
+        }
+
+        n = n.copy(consultadoEm = agora())
+        if (eventos == null) {
+            dao.atualizar(n)
+        } else {
+            n = n.copy(ultimoEvento = eventos.firstOrNull()?.descricao, ultimoEventoEm = eventos.firstOrNull()?.quando)
+            dao.salvarComEventos(
+                n,
+                eventos.mapIndexed { i, e -> EventoEntity(pacoteId = n.id, posicao = i, quando = e.quando, descricao = e.descricao) },
+            )
+        }
+        return n
+    }
+
+    private fun agora() = System.currentTimeMillis()
+
+    private fun inicioDoDia(millis: Long) =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Mesma chave do PC: minuto + descrição. */
+    private fun chaveEvento(e: EventoEntity) = "${e.quando / 60_000}|${e.descricao.trim()}"
+}

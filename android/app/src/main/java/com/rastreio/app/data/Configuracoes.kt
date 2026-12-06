@@ -1,0 +1,122 @@
+package com.rastreio.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+enum class Tema(val texto: String) {
+    SISTEMA("Seguir o sistema"),
+    CLARO("Claro"),
+    ESCURO("Escuro"),
+}
+
+/** Ordem da lista (as colunas do app de Windows). */
+enum class Ordem(val texto: String) {
+    ATUALIZACAO("Última atualização"),
+    COMPRA("Data da compra"),
+    PREVISAO("Previsão de entrega"),
+    TEMPO("Tempo decorrido"),
+    APELIDO("Apelido"),
+    LOJA("Loja"),
+}
+
+data class Config(
+    val intervaloMinutos: Int = 60,
+    val avisarSoEntregas: Boolean = false,
+    val notificacoes: Boolean = true,
+    val telegramAtivo: Boolean = false,
+    val telegramToken: String = "",
+    val telegramChat: Long = 0,
+    val telegramNome: String = "",
+    val tema: Tema = Tema.SISTEMA,
+    val coresDoSistema: Boolean = false,
+    val ordem: Ordem = Ordem.ATUALIZACAO,
+    val ordemCrescente: Boolean = false,
+    val atualizadoEm: Long = 0,
+) {
+    val telegramPronto: Boolean get() = telegramAtivo && telegramChat != 0L && telegramToken.isNotBlank()
+
+    companion object {
+        val INTERVALOS = listOf(
+            15 to "15 minutos", 30 to "30 minutos", 60 to "1 hora", 120 to "2 horas",
+            180 to "3 horas", 360 to "6 horas", 720 to "12 horas",
+        )
+
+        fun textoIntervalo(minutos: Int) =
+            INTERVALOS.firstOrNull { it.first == minutos }?.second ?: "$minutos minutos"
+    }
+}
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "config")
+
+/** Preferências do app (o config.json do PC). */
+class ConfiguracoesRepository(context: Context) {
+    private val store = context.applicationContext.dataStore
+
+    private object K {
+        val INTERVALO = intPreferencesKey("intervalo_minutos")
+        val SO_ENTREGAS = booleanPreferencesKey("avisar_so_entregas")
+        val NOTIFICACOES = booleanPreferencesKey("notificacoes")
+        val TG_ATIVO = booleanPreferencesKey("telegram_ativo")
+        val TG_TOKEN = stringPreferencesKey("telegram_token")
+        val TG_CHAT = longPreferencesKey("telegram_chat")
+        val TG_NOME = stringPreferencesKey("telegram_nome")
+        val TEMA = stringPreferencesKey("tema")
+        val CORES = booleanPreferencesKey("cores_do_sistema")
+        val ORDEM = stringPreferencesKey("ordem")
+        val CRESCENTE = booleanPreferencesKey("ordem_crescente")
+        val ATUALIZADO = longPreferencesKey("atualizado_em")
+    }
+
+    val config: Flow<Config> = store.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { p ->
+            Config(
+                intervaloMinutos = p[K.INTERVALO] ?: 60,
+                avisarSoEntregas = p[K.SO_ENTREGAS] ?: false,
+                notificacoes = p[K.NOTIFICACOES] ?: true,
+                telegramAtivo = p[K.TG_ATIVO] ?: false,
+                telegramToken = p[K.TG_TOKEN] ?: "",
+                telegramChat = p[K.TG_CHAT] ?: 0,
+                telegramNome = p[K.TG_NOME] ?: "",
+                tema = Tema.entries.firstOrNull { it.name == p[K.TEMA] } ?: Tema.SISTEMA,
+                coresDoSistema = p[K.CORES] ?: false,
+                ordem = Ordem.entries.firstOrNull { it.name == p[K.ORDEM] } ?: Ordem.ATUALIZACAO,
+                ordemCrescente = p[K.CRESCENTE] ?: false,
+                atualizadoEm = p[K.ATUALIZADO] ?: 0,
+            )
+        }
+
+    suspend fun atual(): Config = config.first()
+
+    suspend fun intervalo(min: Int) = store.edit { it[K.INTERVALO] = min }
+    suspend fun avisarSoEntregas(v: Boolean) = store.edit { it[K.SO_ENTREGAS] = v }
+    suspend fun notificacoes(v: Boolean) = store.edit { it[K.NOTIFICACOES] = v }
+    suspend fun tema(v: Tema) = store.edit { it[K.TEMA] = v.name }
+    suspend fun coresDoSistema(v: Boolean) = store.edit { it[K.CORES] = v }
+    suspend fun atualizadoAgora() = store.edit { it[K.ATUALIZADO] = System.currentTimeMillis() }
+    suspend fun ordem(o: Ordem, crescente: Boolean) = store.edit {
+        it[K.ORDEM] = o.name
+        it[K.CRESCENTE] = crescente
+    }
+
+    suspend fun telegramAtivo(v: Boolean) = store.edit { it[K.TG_ATIVO] = v }
+    suspend fun telegramConectado(token: String, chat: Long, nome: String) = store.edit {
+        it[K.TG_TOKEN] = token.trim()
+        it[K.TG_CHAT] = chat
+        it[K.TG_NOME] = nome
+        it[K.TG_ATIVO] = true
+    }
+}

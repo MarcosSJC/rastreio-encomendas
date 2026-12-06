@@ -1,6 +1,6 @@
 # Rastreio de Encomendas
 
-App para Windows que acompanha suas encomendas.
+App para Windows que acompanha suas encomendas. A versão para Android está na pasta [`android`](android/README.md).
 
 - Shopee (SPX Brasil): cole o código, dê um apelido e veja o histórico completo. Ou use "Conectar Shopee": depois do login no site oficial (navegador interno), as compras do último mês com código de rastreio entram sozinhas, com o produto, a data da compra e o histórico do pedido.
 - Amazon: botão "Conectar Amazon" abre o site oficial; depois do login, os pedidos do último mês entram na lista com o histórico de "Rastrear pacote" (cancelados ficam como finalizados).

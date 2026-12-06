@@ -1,0 +1,426 @@
+package com.rastreio.app.ui.lista
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rastreio.app.data.Config
+import com.rastreio.app.data.Ordem
+import com.rastreio.app.data.local.PacoteEntity
+import com.rastreio.app.modelo.entregue
+import com.rastreio.app.modelo.icone
+import com.rastreio.app.modelo.nome
+import com.rastreio.app.modelo.podeArquivar
+import com.rastreio.app.modelo.textoStatus
+import com.rastreio.app.ui.comum.Formatos
+import com.rastreio.app.ui.comum.Selo
+import com.rastreio.app.ui.comum.appContainer
+import com.rastreio.app.ui.comum.coresDaBarra
+import com.rastreio.app.ui.theme.LocalCoresExtras
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListaScreen(
+    aoAdicionar: () -> Unit,
+    aoEscanear: () -> Unit,
+    aoAbrir: (Long) -> Unit,
+    aoAbrirAvisos: () -> Unit,
+    aoAbrirConfiguracoes: () -> Unit,
+) {
+    val c = appContainer()
+    val vm: ListaViewModel = viewModel(
+        factory = viewModelFactory { initializer { ListaViewModel(c.pacotes, c.avisos, c.config) } },
+    )
+    val estado by vm.estado.collectAsStateWithLifecycle()
+    val atualizando by vm.atualizando.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { vm.mensagens.collect { snackbar.showSnackbar(it) } }
+
+    // Android 13+: pede para mostrar notificações.
+    val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    // Atualiza ao abrir, como no PC.
+    LaunchedEffect(Unit) { vm.atualizar() }
+
+    ListaConteudo(estado, atualizando, snackbar, vm, aoAdicionar, aoEscanear, aoAbrir, aoAbrirAvisos, aoAbrirConfiguracoes)
+}
+
+/** A tela em si, só com o estado (usada também nas prévias). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListaConteudo(
+    estado: EstadoLista,
+    atualizando: Boolean,
+    snackbar: SnackbarHostState,
+    vm: AcoesLista,
+    aoAdicionar: () -> Unit,
+    aoEscanear: () -> Unit,
+    aoAbrir: (Long) -> Unit,
+    aoAbrirAvisos: () -> Unit,
+    aoAbrirConfiguracoes: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var menuOrdem by remember { mutableStateOf(false) }
+    var excluindo by remember { mutableStateOf<PacoteEntity?>(null) }
+
+    val listState = rememberLazyListState()
+    val fabAberto by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                title = { Text(if (estado.filtros.mostrarArquivados) "📁 Arquivadas" else "Minhas encomendas", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = coresDaBarra(),
+                actions = {
+                    IconButton(onClick = aoAbrirAvisos) {
+                        BadgedBox(badge = {
+                            if (estado.avisosNaoLidos > 0) Badge { Text("${estado.avisosNaoLidos}") }
+                        }) { Icon(Icons.Outlined.Notifications, contentDescription = "Avisos") }
+                    }
+                    IconButton(onClick = vm::atualizar, enabled = !atualizando) {
+                        if (atualizando) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalCoresExtras.current.noBarra)
+                        } else {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Atualizar agora")
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Mais opções") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Ordenar por…") },
+                                onClick = { menu = false; menuOrdem = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mostrar arquivados (${estado.totalArquivados})") },
+                                trailingIcon = { Checkbox(checked = estado.filtros.mostrarArquivados, onCheckedChange = null) },
+                                onClick = { menu = false; vm.mostrarArquivados(!estado.filtros.mostrarArquivados) },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Configurações") }, onClick = { menu = false; aoAbrirConfiguracoes() })
+                        }
+                        DropdownMenu(expanded = menuOrdem, onDismissRequest = { menuOrdem = false }) {
+                            Ordem.entries.forEach { o ->
+                                val atual = estado.config.ordem == o
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            o.texto + if (atual) (if (estado.config.ordemCrescente) "  ↑" else "  ↓") else "",
+                                            fontWeight = if (atual) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    onClick = { menuOrdem = false; vm.ordenar(o) },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (!estado.filtros.mostrarArquivados) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SmallFloatingActionButton(onClick = aoEscanear) {
+                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Escanear etiqueta")
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = aoAdicionar,
+                        expanded = fabAberto,
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text("Adicionar") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = atualizando,
+            onRefresh = vm::atualizar,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "status") { LinhaDeStatus(estado, atualizando) }
+                if (estado.lojas.size > 1 || estado.filtros.situacao != null || estado.filtros.lojas.isNotEmpty()) {
+                    item(key = "filtros") { Filtros(estado, vm) }
+                }
+                if (!estado.filtros.mostrarArquivados && estado.entreguesParaArquivar.isNotEmpty()) {
+                    item(key = "arquivar-entregues") {
+                        PerguntaArquivar(
+                            estado.entreguesParaArquivar,
+                            aoArquivar = { vm.arquivar(estado.entreguesParaArquivar, true) },
+                            aoRecusar = { vm.naoArquivarAgora(estado.entreguesParaArquivar) },
+                        )
+                    }
+                }
+                if (estado.carregado && estado.visiveis.isEmpty()) {
+                    item(key = "vazio") { Vazio(estado) }
+                }
+                items(estado.visiveis, key = { it.id }) { p ->
+                    CartaoPacote(
+                        p,
+                        novidade = p.id in estado.novidades,
+                        aoAbrir = { aoAbrir(p.id) },
+                        aoArquivar = { vm.arquivar(listOf(p), !p.arquivado) },
+                        aoExcluir = { excluindo = p },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+
+    excluindo?.let { p ->
+        AlertDialog(
+            onDismissRequest = { excluindo = null },
+            title = { Text("Excluir \"${p.nome}\" da lista?") },
+            confirmButton = { TextButton(onClick = { vm.excluir(p); excluindo = null }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { excluindo = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun LinhaDeStatus(estado: EstadoLista, atualizando: Boolean) {
+    val c = estado.config
+    val texto = when {
+        atualizando -> "Atualizando…"
+        estado.filtros.mostrarArquivados ->
+            if (estado.totalArquivados == 0) "Nenhuma compra arquivada." else "Mostrando só as arquivadas (${estado.totalArquivados})."
+        c.atualizadoEm > 0 ->
+            "Atualizado às ${Formatos.hora(c.atualizadoEm)} · verifica de novo a cada ${Config.textoIntervalo(c.intervaloMinutos)}"
+        else -> ""
+    }
+    if (texto.isNotEmpty()) {
+        Text(
+            texto,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun Filtros(estado: EstadoLista, vm: AcoesLista) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (!estado.filtros.mostrarArquivados) {
+            Situacao.entries.forEach { s ->
+                FilterChip(
+                    selected = estado.filtros.situacao == s,
+                    onClick = { vm.situacao(if (estado.filtros.situacao == s) null else s) },
+                    label = { Text(s.texto) },
+                )
+            }
+        }
+        estado.lojas.forEach { loja ->
+            FilterChip(
+                selected = loja in estado.filtros.lojas,
+                onClick = { vm.alternarLoja(loja) },
+                label = { Text(loja) },
+                leadingIcon = { Selo(loja, tamanho = 18.dp) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PerguntaArquivar(entregues: List<PacoteEntity>, aoArquivar: () -> Unit, aoRecusar: () -> Unit) {
+    val qtd = entregues.size
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                if (qtd == 1) "✅ \"${entregues[0].nome}\" foi entregue. Quer arquivar?" else "✅ $qtd compras entregues ainda na lista. Quer arquivar?",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = aoRecusar) { Text("Agora não") }
+                TextButton(onClick = aoArquivar) { Text("Arquivar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Vazio(estado: EstadoLista) {
+    Text(
+        when {
+            estado.filtros.mostrarArquivados -> "Nenhuma compra arquivada."
+            estado.vazio -> "Cole um código de rastreio (Correios ou Shopee) ou o link da Samsung no botão Adicionar para começar."
+            else -> "Nada com esses filtros."
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 64.dp, start = 24.dp, end = 24.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CartaoPacote(
+    p: PacoteEntity,
+    novidade: Boolean,
+    aoAbrir: () -> Unit,
+    aoArquivar: () -> Unit,
+    aoExcluir: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val extras = LocalCoresExtras.current
+    Box(modifier) {
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (novidade) extras.novidade else MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = aoAbrir, onLongClick = { menu = true }),
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                Selo(p.transportadora)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        p.apelido.ifBlank { p.transportadora },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (novidade) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        p.codigo,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${p.icone} ${p.textoStatus}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            p.erro != null -> MaterialTheme.colorScheme.error
+                            p.entregue -> extras.entregue
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val detalhes = listOfNotNull(
+                        Formatos.previsao(p).takeIf { it.isNotEmpty() }?.let { "Previsão $it" },
+                        p.ultimoEventoEm?.let { "Atualizado ${Formatos.curto(it)}" },
+                        p.dataCompra?.let { "Compra ${Formatos.data(it)}" },
+                        Formatos.diasPassados(p).takeIf { it.isNotEmpty() },
+                    )
+                    if (detalhes.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            detalhes.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            val pode = p.arquivado || p.podeArquivar
+            DropdownMenuItem(
+                text = { Text(if (p.arquivado) "Desarquivar" else if (pode) "Arquivar" else "Arquivar — só entregues ou faturados") },
+                enabled = pode,
+                onClick = { menu = false; aoArquivar() },
+            )
+            DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; aoExcluir() })
+        }
+    }
+}

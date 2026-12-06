@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rastreio de Encomendas</string>
+    <string name="canal_avisos">Avisos de encomendas</string>
+    <string name="canal_avisos_descricao">Novidades no rastreio das suas compras</string>
+    <string name="compartilhar_rotulo">Rastrear encomenda</string>
+</resources>

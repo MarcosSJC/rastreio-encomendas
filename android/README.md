@@ -1,0 +1,55 @@
+# Rastreio de Encomendas — Android
+
+Versão para celular do app **Rastreio de Encomendas** do Windows
+(<https://github.com/MarcosSJC/rastreio-encomendas>), em Kotlin + Jetpack Compose.
+Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03DAC5).
+
+## O que já faz
+
+- **Correios**: cole o código (ex.: AB123456789BR); a consulta é feita pelo Melhor Rastreio, sem login e sem chave.
+- **Shopee (SPX Brasil)**: cole o código (ex.: BR123456789012A) e veja o histórico completo.
+- **Samsung**: cole o link "Acompanhe seu pedido" do e-mail da loja. Dá também para usar
+  **Compartilhar → Rastrear encomenda** direto do app de e-mail.
+- **Câmera**: escaneie o código de barras/QR da etiqueta (leitor do Google, sem pedir permissão de câmera).
+- Lista com **Loja (selo), Apelido, Código, Status atual, Previsão de entrega, Última atualização,
+  Data da compra e Tempo decorrido**; ordene por qualquer um deles (escolher de novo inverte) e filtre por
+  situação (A caminho / Entregues) e por loja.
+- Toque e segure numa compra: **Arquivar / Desarquivar** (só entregues ou "Faturado") e **Excluir** (pede confirmação).
+  "Mostrar arquivados" mostra só as arquivadas.
+- Depois de cada atualização, pergunta se quer **arquivar as compras entregues** que ainda estão na lista.
+- **Atualiza ao abrir** e no intervalo de **"Atualizar a cada"** (15 min a 12 h; padrão 1 hora), mesmo com o app fechado.
+- **Avisos**: cada novidade vira notificação e fica no **Histórico de avisos** (🔔, até 500). Compras com aviso
+  não lido ficam destacadas em amarelo. Opção **"Somente entregas"**. Mais de 5 novidades viram um aviso só.
+- **Telegram**: os avisos chegam também por um bot criado por você no @BotFather (mesmo passo a passo do PC).
+- Tema claro/escuro (e, se quiser, as cores do papel de parede).
+
+## Ainda não (próximas etapas)
+
+Os botões **Conectar** do PC (Shopee, Amazon, Mercado Livre, Ultrafarma, Samsung, Rastreaê) e a **portaria (CPRO)**.
+No celular eles vão funcionar do mesmo jeito: login no site oficial dentro do app e leitura da página de pedidos.
+Cada um precisa ser testado com a sua conta, então entram um de cada vez.
+
+## Como rodar
+
+1. Abra esta pasta no Android Studio (versão recente) e espere o Gradle sincronizar.
+2. Rode no celular ou emulador (▶).
+
+Linha de comando: `./gradlew :app:assembleDebug` gera `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Testes e prévias
+
+- `./gradlew :app:testDebugUnitTest` — testes das consultas (Correios, Shopee, Samsung) e das regras
+  (entregue, arquivar, previsão, tempo decorrido).
+- `./gradlew :app:testDebugUnitTest -Proborazzi` — desenha as telas com encomendas de exemplo em `app/build/previas/`.
+
+## Onde está cada coisa
+
+```
+app/src/main/java/com/rastreio/app/
+├── data/fontes/        Correios.kt, Shopee.kt, Samsung.kt, Telegram.kt (portados do C#)
+├── data/               PacotesRepository (Adicionar, ConsultarAsync, AtualizarTudoAsync), AvisosRepository, Configuracoes
+├── data/local/         banco Room: pacotes, eventos, avisos
+├── modelo/             Lojas (selos) e Situacao (Entregue, PodeArquivar, Cancelado)
+├── work/               atualização em segundo plano e notificações
+└── ui/                 telas: lista, adicionar, detalhe, avisos, configurações
+```
