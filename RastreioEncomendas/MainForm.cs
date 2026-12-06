@@ -71,7 +71,6 @@ internal sealed class MainForm : Form
   private readonly System.Windows.Forms.Timer _proximoAviso = new () { Interval = 2500 };
   private bool _atualizando;
   private bool _sair;
-  private bool _avisouBandeja;
 
   /// <summary>Converte pixels de 100% de escala para a escala atual da tela.</summary>
   private int Px (int v) => (int)Math.Round (v * DeviceDpi / 96.0);
@@ -234,13 +233,6 @@ internal sealed class MainForm : Form
     {
       e.Cancel = true;
       Hide ();
-      if (!_avisouBandeja)
-      {
-        _avisouBandeja = true;
-        _bandeja.ShowBalloonTip (4000, "Rastreio de Encomendas",
-            "Continuo aqui perto do relógio, de olho nos seus pacotes. Para fechar de vez, clique com o botão direito em mim e escolha Sair.",
-            ToolTipIcon.Info);
-      }
       return;
     }
     _bandeja.Visible = false;
