@@ -171,6 +171,11 @@ internal sealed class MainForm : Form
       return;
     }
     _bandeja.Visible = false;
+    if (_fundoGdi != IntPtr.Zero)
+    {
+      DeleteObject (_fundoGdi);
+      _fundoGdi = IntPtr.Zero;
+    }
     base.OnFormClosing (e);
   }
 
@@ -201,15 +206,56 @@ internal sealed class MainForm : Form
     var tam = ClientSize;
     if (tam.Width <= 0 || tam.Height <= 0)
       return;
-    if (_fundo is null || _fundo.Size != tam)
+    if (_fundo is null || _fundo.Size != tam || _fundoGdi == IntPtr.Zero)
     {
       _fundo?.Dispose ();
-      _fundo = new Bitmap (tam.Width, tam.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-      using var g = Graphics.FromImage (_fundo);
-      Theme.PaintGradient (g, new Rectangle (Point.Empty, tam));
+      if (_fundoGdi != IntPtr.Zero)
+        DeleteObject (_fundoGdi);
+      _fundo = new Bitmap (tam.Width, tam.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+      using (var g = Graphics.FromImage (_fundo))
+        Theme.PaintGradient (g, new Rectangle (Point.Empty, tam));
+      _fundoGdi = _fundo.GetHbitmap ();
     }
-    e.Graphics.DrawImage (_fundo, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
+    // Cópia direta pelo Windows (BitBlt): os controles transparentes pedem o fundo da janela inteira
+    // várias vezes; pelo GDI+ isso custava ~40 ms cada.
+    var area = Rectangle.Intersect (Rectangle.Ceiling (e.Graphics.ClipBounds), new Rectangle (Point.Empty, tam));
+    if (area.Width <= 0 || area.Height <= 0)
+      return;
+    var m = e.Graphics.Transform;
+    var (dx, dy) = ((int)m.OffsetX, (int)m.OffsetY);
+    m.Dispose ();
+    var hdc = e.Graphics.GetHdc ();
+    try
+    {
+      var mem = CreateCompatibleDC (hdc);
+      var antigo = SelectObject (mem, _fundoGdi);
+      BitBlt (hdc, area.X + dx, area.Y + dy, area.Width, area.Height, mem, area.X, area.Y, 0x00CC0020 /* SRCCOPY */);
+      SelectObject (mem, antigo);
+      DeleteDC (mem);
+    }
+    finally
+    {
+      e.Graphics.ReleaseHdc (hdc);
+    }
   }
+
+  private IntPtr _fundoGdi;
+
+  [System.Runtime.InteropServices.DllImport ("gdi32.dll")]
+  private static extern IntPtr CreateCompatibleDC (IntPtr hdc);
+
+  [System.Runtime.InteropServices.DllImport ("gdi32.dll")]
+  private static extern bool DeleteDC (IntPtr hdc);
+
+  [System.Runtime.InteropServices.DllImport ("gdi32.dll")]
+  private static extern IntPtr SelectObject (IntPtr hdc, IntPtr obj);
+
+  [System.Runtime.InteropServices.DllImport ("gdi32.dll")]
+  private static extern bool DeleteObject (IntPtr obj);
+
+  [System.Runtime.InteropServices.DllImport ("gdi32.dll")]
+  private static extern bool BitBlt (IntPtr dest, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
+
 
   protected override void OnResize (EventArgs e)
   {
@@ -372,10 +418,14 @@ internal sealed class MainForm : Form
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
       menu.Show (_portaria, e.Location);
     };
-    var areaLista = new Panel { Dock = DockStyle.Fill, Margin = new Padding (0), BackColor = Color.Transparent };
-    areaLista.Controls.Add (_lista);
-    areaLista.Controls.Add (_portaria);
-    raiz.Controls.Add (areaLista);
+    raiz.Controls.Add (_lista);
+    // A portaria fica por cima da área da lista + histórico (fora do layout): trocar de tela é só
+    // mostrar/esconder, sem recalcular a janela.
+    _portaria.Dock = DockStyle.None;
+    Controls.Add (_portaria);
+    _portaria.BringToFront ();
+    _ = _portaria.Handle; // já criada: a primeira troca também é rápida
+    raiz.Layout += (_, _) => PosicionarPortaria ();
 
     _tituloHistorico.Text = "Histórico";
     _tituloHistorico.AutoSize = false;
@@ -1320,18 +1370,31 @@ internal sealed class MainForm : Form
   private void MostrarPortaria (bool portaria)
   {
     _vendoPortaria = portaria;
-    _raiz?.SuspendLayout ();
+    if (portaria)
+    {
+      PreencherPortaria ();
+      PosicionarPortaria ();
+    }
     _portaria.Visible = portaria;
-    _lista.Visible = !portaria;
-    _tituloHistorico.Visible = !portaria;
-    _historico.Visible = !portaria;
-    // A área da lista passa a ocupar também as linhas do histórico (escondido).
-    if (_raiz is { } r && _portaria.Parent is { } area)
-      r.SetRowSpan (area, portaria ? 3 : 1);
     _titulo.Text = portaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
-    _raiz?.ResumeLayout (true);
     AtualizarBotaoPortaria ();
-    PreencherPortaria ();
+    (portaria ? (Control)_portaria : _lista).Focus ();
+  }
+
+  /// <summary>A lista da portaria cobre exatamente a lista de encomendas + o histórico.</summary>
+  private void PosicionarPortaria ()
+  {
+    if (_lista.Parent is null)
+      return;
+    var topo = RectangleToClient (_lista.RectangleToScreen (_lista.ClientRectangle));
+    var fim = RectangleToClient (_historico.RectangleToScreen (_historico.ClientRectangle));
+    // inclui as bordas das listas
+    var b = Rectangle.FromLTRB (_lista.Left + (topo.Left - _lista.Left - (_lista.Width - _lista.ClientSize.Width) / 2),
+        topo.Top - (_lista.Height - _lista.ClientSize.Height) / 2,
+        topo.Right + (_lista.Width - _lista.ClientSize.Width) / 2,
+        fim.Bottom + (_historico.Height - _historico.ClientSize.Height) / 2);
+    if (_portaria.Bounds != b)
+      _portaria.Bounds = b;
   }
 
   private void AtualizarBotaoPortaria ()
