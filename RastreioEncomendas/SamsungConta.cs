@@ -36,6 +36,8 @@ internal static class SamsungConta
       using var doc = JsonDocument.Parse (lista);
       if (!doc.RootElement.TryGetProperty ("list", out var itens) || itens.ValueKind != JsonValueKind.Array)
         return null;
+      // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app e a conta "desconecta").
+      await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri (Base));
 
       var pedidos = new List<PedidoSamsung> ();
       var limite = DateTime.Today.AddDays (-dias);

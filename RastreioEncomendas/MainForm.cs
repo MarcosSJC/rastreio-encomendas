@@ -826,7 +826,7 @@ internal sealed class MainForm : Form
     _acaoConectar[_conectarAmazon] = async () =>
     {
       bool conectou;
-      using (var f = new ConexaoForm (Icon, "Amazon", Amazon.PaginaPedidos, Amazon.NaPaginaDePedidos))
+      using (var f = new ConexaoForm (Icon, "Amazon", Amazon.PaginaPedidos, Amazon.NaPaginaDePedidos) { ManterSessao = true })
       {
         f.ShowDialog (this);
         conectou = f.Conectado;
@@ -1564,6 +1564,17 @@ internal sealed class MainForm : Form
     item.Focused = true;
   }
 
+  private DateTime? _ultimaAtualizacao;
+
+  /// <summary>Rodapé da tela principal: quando foi a última atualização (volta a aparecer ao sair dos avisos/portaria).</summary>
+  private void MostrarUltimaAtualizacao ()
+  {
+    if (_atualizando)
+      _status.Text = "🔄  Atualizando…";
+    else if (_ultimaAtualizacao is { } u)
+      _status.Text = $"✔  Atualizado às {u:HH:mm} · verifica de novo a cada {TextoIntervalo}";
+  }
+
   private string TextoIntervalo =>
       Array.Find (Intervalos, i => i.Minutos == _config.IntervaloMinutos).Texto ?? $"{_config.IntervaloMinutos} minutos";
 
@@ -1737,9 +1748,10 @@ internal sealed class MainForm : Form
       await SincronizarUltrafarmaAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
-    _status.Text = $"✔  Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
+    _ultimaAtualizacao = DateTime.Now;
     _atualizar.Enabled = true;
     _atualizando = false;
+    MostrarUltimaAtualizacao ();
 
     // Cada novidade no histórico de cada compra vira um aviso (compras recém-importadas não).
     var novidades = new List<(Pacote P, Evento E)> ();
@@ -1945,6 +1957,8 @@ internal sealed class MainForm : Form
     }
     _portaria.Visible = portaria;
     _titulo.Text = portaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
+    if (!portaria)
+      MostrarUltimaAtualizacao ();
     AtualizarBotaoPortaria ();
     (portaria ? (Control)_portaria : _lista).Focus ();
   }
@@ -1957,6 +1971,8 @@ internal sealed class MainForm : Form
     {
       FecharAvisos ();
       _titulo.Text = _vendoPortaria ? "📬  Portaria do condomínio" : "📦  Minhas encomendas";
+      if (!_vendoPortaria)
+        MostrarUltimaAtualizacao ();
       (_vendoPortaria ? (Control)_portaria : _lista).Focus ();
       return;
     }

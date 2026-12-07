@@ -44,6 +44,8 @@ internal static class Amazon
       throw new InvalidOperationException ("A Amazon pediu uma verificação — clique em Conectar Amazon e confira.");
     if (!NaPaginaDePedidos (u))
       return (null, Rastrear, Fechar);
+    // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app).
+    await ConexaoForm.GuardarSessaoAsync (web.CookieManager, u);
 
     var json = JsonSerializer.Deserialize<string?> (await web.ExecuteScriptAsync (ScriptPedidos)) ?? "[]";
     var envios = new List<EnvioAmazon> ();
