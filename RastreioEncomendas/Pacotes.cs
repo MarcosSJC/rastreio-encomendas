@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace RastreioEncomendas;
 
 /// <summary>Um evento do histórico de rastreio.</summary>
-internal sealed record Evento (DateTime Quando, string Descricao);
+/// <param name="SemHora">A transportadora só informa o dia (a hora não aparece na tela).</param>
+internal sealed record Evento (DateTime Quando, string Descricao, bool SemHora = false)
+{
+  internal string QuandoTexto => Quando.ToString (SemHora ? "dd/MM" : "dd/MM HH:mm");
+}
 
 /// <summary>Uma encomenda cadastrada pelo usuário.</summary>
 internal sealed class Pacote

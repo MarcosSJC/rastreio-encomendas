@@ -25,6 +25,12 @@
     <EmbeddedResource Include="Rastreio.ico" LogicalName="Rastreio.ico" />
     <EmbeddedResource Include="Logos/shopee.png" LogicalName="Logo.Shopee.png" />
     <EmbeddedResource Include="Logos/mercadolivre.png" LogicalName="Logo.MercadoLivre.png" />
+    <EmbeddedResource Include="Logos/ultrafarma.png" LogicalName="Logo.Ultrafarma.png" />
+    <EmbeddedResource Include="Logos/samsung.png" LogicalName="Logo.Samsung.png" />
+    <EmbeddedResource Include="Logos/azul.png" LogicalName="Logo.Azul.png" />
+    <EmbeddedResource Include="Logos/amazon.png" LogicalName="Logo.Amazon.png" />
+    <EmbeddedResource Include="Logos/correios.png" LogicalName="Logo.Correios.png" />
+    <EmbeddedResource Include="Logos/rastreae.png" LogicalName="Logo.Rastreae.png" />
   </ItemGroup>
 
   <ItemGroup>

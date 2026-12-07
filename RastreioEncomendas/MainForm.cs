@@ -107,6 +107,12 @@ internal sealed class MainForm : Form
     // Links da Samsung gravados antes com a chave escapada ("%3D"): a página não achava o pedido.
     foreach (var p in _pacotes.Where (p => p.Transportadora == Samsung.Transportadora && p.Chave is not null))
       p.Link = Samsung.LinkDaChave (p.Chave!);
+    // Azul: textos antigos com emoji (o status já tem ícone) — acerta antes de comparar, senão viram avisos repetidos.
+    foreach (var p in _pacotes.Where (p => p.Transportadora == AzulCargo.Transportadora))
+      p.Eventos = p.Eventos.Select (e => e with
+      {
+        Descricao = e.Descricao.Replace ("🚚 ", "").Replace ("✈ ", "").Replace ("(transporte ", "(caminhão ")
+      }).ToList ();
     _proximoAviso.Tick += (_, _) => MostrarProximoAviso ();
 
     Text = "Rastreio de Encomendas";
@@ -478,10 +484,10 @@ internal sealed class MainForm : Form
     _lista.Columns.Add ("Apelido", Px (190));
     _lista.Columns.Add ("Código", Px (180));
     _lista.Columns.Add ("Status atual", Px (300));
-    _lista.Columns.Add ("Previsão de entrega", Px (175));
-    _lista.Columns.Add ("Última atualização", Px (178));
-    _lista.Columns.Add ("Data da compra", Px (155));
-    _lista.Columns.Add ("Tempo decorrido", Px (165));
+    _lista.Columns.Add ("Previsão", Px (175));
+    _lista.Columns.Add ("Atualizado", Px (178));
+    _lista.Columns.Add ("Comprado", Px (155));
+    _lista.Columns.Add ("Tempo", Px (165));
     _lista.ItemSelectionChanged += (_, e) => { if (e.IsSelected) MostrarHistorico (); };
     _lista.DoubleClick += (_, _) =>
     {
@@ -1397,7 +1403,7 @@ internal sealed class MainForm : Form
       p.Codigo,
       (p.Arquivado ? "📁 " : p.Entregue ? "✅ " : "🚚 ") + texto,
       p.TextoPrevisao,
-      ultimo is null ? "" : ultimo.Quando.ToString ("dd/MM HH:mm"),
+      ultimo is null ? "" : ultimo.QuandoTexto,
       p.DataCompra?.ToString ("dd/MM/yyyy") ?? "",
       DiasPassados (p)
     };
@@ -1614,7 +1620,7 @@ internal sealed class MainForm : Form
       _tituloHistorico.Text = $"Histórico — {(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)} ({p.Transportadora})";
       var itens = new ListViewItem[p.Eventos.Count];
       for (var i = 0; i < itens.Length; i++)
-        itens[i] = new ListViewItem (new[] { p.Eventos[i].Quando.ToString ("dd/MM HH:mm"), p.Eventos[i].Descricao })
+        itens[i] = new ListViewItem (new[] { p.Eventos[i].QuandoTexto, p.Eventos[i].Descricao })
         {
           BackColor = i % 2 == 0 ? Color.White : Theme.Zebra
         };
@@ -1634,7 +1640,7 @@ internal sealed class MainForm : Form
 
 
 
-  private async Task AdicionarAsync ()
+  private async Task AdicionarAsync (string? escolhida = null)
   {
     var codigo = _codigo.Text.Trim ().Replace (" ", "");
     if (Correios.EhCodigo (codigo.ToUpperInvariant ()))
@@ -1655,12 +1661,24 @@ internal sealed class MainForm : Form
     }
     else if (Correios.EhCodigo (codigo))
       pacote.Transportadora = Correios.Transportadora;
-    else if (codigo.StartsWith ("http", StringComparison.OrdinalIgnoreCase))
+    else if (escolhida == AzulCargo.Transportadora)
     {
-      _status.Text = "Ainda não reconheço esse link. Dá para colar código da Shopee ou dos Correios, ou link da Samsung; as outras lojas entram pelos botões Conectar.";
+      pacote.Transportadora = AzulCargo.Transportadora;
+      pacote.Link = AzulCargo.Pagina (codigo);
+    }
+    else if (escolhida is null && AzulCargo.PodeSer (codigo))
+    {
+      // Número só de dígitos: pode ser pedido levado pela Azul e também uma compra que já está na lista
+      // (ex.: pedido Samsung entregue pela Azul) — pergunta qual.
+      EscolherTransportadora (codigo, _pacotes.Where (p => p.Codigo == codigo && p.Transportadora != AzulCargo.Transportadora).ToList ());
       return;
     }
-    if (_pacotes.Any (p => p.Codigo == codigo || (pacote.Chave is not null && p.Chave == pacote.Chave)))
+    else if (codigo.StartsWith ("http", StringComparison.OrdinalIgnoreCase))
+    {
+      _status.Text = "Ainda não reconheço esse link. Dá para colar código da Shopee ou dos Correios, número do pedido da Azul Cargo ou link da Samsung; as outras lojas entram pelos botões Conectar.";
+      return;
+    }
+    if (_pacotes.Any (p => (p.Codigo == codigo && p.Transportadora == pacote.Transportadora) || (pacote.Chave is not null && p.Chave == pacote.Chave)))
     {
       _status.Text = "Essa encomenda já está na lista.";
       return;
@@ -1674,6 +1692,39 @@ internal sealed class MainForm : Form
     await ConsultarAsync (pacote);
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
+  }
+
+  /// <summary>Número que serve para mais de uma opção: pergunta qual (menu embaixo do Adicionar).</summary>
+  private void EscolherTransportadora (string codigo, List<Pacote> naLista)
+  {
+    var menu = new MenuGrande ();
+    menu.Items.Add (new ToolStripMenuItem ("Esse número é de qual opção?") { Enabled = false });
+    var jaTemAzul = _pacotes.Any (p => p.Codigo == codigo && p.Transportadora == AzulCargo.Transportadora);
+    menu.Items.Add (jaTemAzul ? $"{AzulCargo.Transportadora} — já está na lista" : $"Pedido levado pela {AzulCargo.Transportadora}", null,
+        async (_, _) => await AdicionarAsync (AzulCargo.Transportadora));
+    foreach (var p in naLista)
+      menu.Items.Add ($"{p.Transportadora} — já está na lista (mostrar)", null, (_, _) => MostrarPacote (p));
+    menu.Items.Add ("Código da Shopee", null, async (_, _) => await AdicionarAsync ("Shopee"));
+    menu.Show (_adicionar, new Point (0, _adicionar.Height));
+  }
+
+  /// <summary>Seleciona a compra na lista (e rola até ela).</summary>
+  private void MostrarPacote (Pacote p)
+  {
+    if (_vendoAvisos)
+      MostrarAvisos (false);
+    if (_vendoPortaria)
+      MostrarPortaria (false);
+    foreach (ListViewItem i in _lista.Items)
+      i.Selected = i.Tag == p;
+    if (_lista.Items.Cast<ListViewItem> ().FirstOrDefault (i => i.Tag == p) is { } item)
+    {
+      item.Focused = true;
+      item.EnsureVisible ();
+      _lista.Focus ();
+    }
+    else
+      _status.Text = "Essa compra está arquivada ou fora do filtro.";
   }
 
   private void Remover ()
@@ -2811,6 +2862,21 @@ internal sealed class MainForm : Form
         }
         p.Eventos = eventos;
         p.Finalizado = Correios.Entregue (eventos[0].Descricao);
+      }
+      else if (p.Transportadora == AzulCargo.Transportadora)
+      {
+        var (awb, eventos) = await AzulCargo.ConsultarAsync (p.Codigo);
+        if (eventos.Count == 0)
+        {
+          p.Erro = "Ainda sem informação na Azul Cargo.";
+          p.ConsultadoEm = DateTime.Now;
+          return;
+        }
+        p.Eventos = eventos;
+        p.Finalizado = eventos.Any (e => AzulCargo.Entregue (e.Descricao)); // eventos sem hora podem ficar abaixo dos com hora
+        p.Link = AzulCargo.Pagina (p.Codigo);
+        if (string.IsNullOrWhiteSpace (p.Apelido) && awb is not null)
+          p.Apelido = "AWB " + awb;
       }
       else
         p.Eventos = await Shopee.ConsultarAsync (p.Codigo);

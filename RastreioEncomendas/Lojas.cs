@@ -13,6 +13,7 @@ internal static class Lojas
     [MercadoLivre.Transportadora] = new (Color.FromArgb (0xFF, 0xE6, 0x00), Color.FromArgb (0x2D, 0x32, 0x77), "ML"),
     [Rastreae.Transportadora] = new (Color.FromArgb (0xF2, 0x65, 0x22), Color.White, "R"),
     [Samsung.Transportadora] = new (Color.FromArgb (0x14, 0x28, 0xA0), Color.White, "S"),
+    [AzulCargo.Transportadora] = new (Color.FromArgb (0x00, 0x2F, 0x87), Color.White, "A"),
     ["Correios"] = new (Color.FromArgb (0xFF, 0xD4, 0x00), Color.FromArgb (0x00, 0x4B, 0x8D), "C"),
     ["AliExpress"] = new (Color.FromArgb (0xE6, 0x2E, 0x04), Color.White, "A"),
     ["Amazon"] = new (Color.FromArgb (0x23, 0x2F, 0x3E), Color.FromArgb (0xFF, 0x99, 0x00), "a"),
@@ -24,6 +25,12 @@ internal static class Lojas
   {
     ["Shopee"] = "Logo.Shopee.png",
     [MercadoLivre.Transportadora] = "Logo.MercadoLivre.png",
+    [Ultrafarma.Transportadora] = "Logo.Ultrafarma.png",
+    [Samsung.Transportadora] = "Logo.Samsung.png",
+    [AzulCargo.Transportadora] = "Logo.Azul.png",
+    ["Amazon"] = "Logo.Amazon.png",
+    [Correios.Transportadora] = "Logo.Correios.png",
+    [Rastreae.Transportadora] = "Logo.Rastreae.png",
   };
 
   private static readonly Dictionary<string, Image?> Logos = new (StringComparer.OrdinalIgnoreCase);
