@@ -64,6 +64,12 @@ internal sealed class Configuracoes
   /// <summary>Conversa para onde os avisos vão.</summary>
   public long TelegramChat { get; set; }
 
+  /// <summary>Horários em que a portaria entrega encomendas: na hora, o app lembra de ir retirar.</summary>
+  public List<LembreteRetirada> LembretesRetirada { get; set; } = new ();
+
+  /// <summary>Só lembrar quando houver encomenda esperando na portaria.</summary>
+  public bool LembrarSoComEncomenda { get; set; } = true;
+
   /// <summary>Mandar os avisos também por e-mail.</summary>
   public bool EmailAtivo { get; set; }
 
@@ -114,6 +120,13 @@ internal sealed class Configuracoes
       // sem permissão de escrita: a opção vale só até fechar o app
     }
   }
+}
+
+/// <summary>Um horário de retirada na portaria e os dias em que vale (0 = domingo … 6 = sábado, 7 = feriados).</summary>
+internal sealed class LembreteRetirada
+{
+  public string Hora { get; set; } = "08:00";
+  public List<int> Dias { get; set; } = new ();
 }
 
 /// <summary>Entrada "Rastreio de Encomendas" em HKCU\...\Run, apontando para o exe atual.</summary>

@@ -68,6 +68,9 @@ internal sealed class MainForm : Form
   private readonly Button _botaoEmail = new ();
   private readonly Button _botaoLimparAvisos = new ();
   private readonly FlowLayoutPanel _acoesAvisos = new ();
+  private readonly Button _botaoLembretes = new ();
+  private readonly System.Windows.Forms.Timer _relogioLembretes = new () { Interval = 20 * 1000 };
+  private DateTime _ultimaChecagemLembretes = DateTime.Now;
   private readonly ListaView _avisosLista = new ();
   private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
   private bool _vendoAvisos;
@@ -720,7 +723,7 @@ internal sealed class MainForm : Form
     _acoesAvisos.Margin = new Padding (0);
     _acoesAvisos.Anchor = AnchorStyles.Right;
     _acoesAvisos.Visible = false;
-    foreach (var b in new[] { _botaoLimparAvisos, _botaoTelegram, _botaoEmail })
+    foreach (var b in new[] { _botaoLembretes, _botaoLimparAvisos, _botaoTelegram, _botaoEmail })
     {
       b.AutoSize = true;
       b.Padding = new Padding (12, 2, 12, 2);
@@ -728,6 +731,16 @@ internal sealed class MainForm : Form
       b.Margin = new Padding (0, 0, 8, 0);
       _acoesAvisos.Controls.Add (b);
     }
+    // Horários de retirada: só na tela da portaria.
+    _botaoLembretes.Click += (_, _) =>
+    {
+      using (var f = new LembretesForm (Icon, _config))
+        f.ShowDialog (this);
+      AtualizarBotaoLembretes ();
+    };
+    AtualizarBotaoLembretes ();
+    _relogioLembretes.Tick += (_, _) => ConferirLembretes ();
+    _relogioLembretes.Start ();
     _botaoLimparAvisos.Text = "🧹  Limpar avisos";
     Theme.StyleOutlineButton (_botaoLimparAvisos);
     _botaoLimparAvisos.Click += (_, _) => ExcluirAvisos (todos: true);
@@ -1948,7 +1961,7 @@ internal sealed class MainForm : Form
       return;
     }
     _vendoAvisos = true;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = _acoesAvisos.Visible = true;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = true;
     PreencherAvisos ();
     PosicionarPortaria ();
     _avisosLista.Visible = true;
@@ -1966,7 +1979,7 @@ internal sealed class MainForm : Form
   {
     _vendoAvisos = false;
     _avisosLista.Visible = false;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = _acoesAvisos.Visible = false;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
     AtualizarBotaoAvisos ();
     AtualizarBotaoPortaria ();
   }
@@ -1976,6 +1989,48 @@ internal sealed class MainForm : Form
     var ligado = _config.TelegramAtivo && _config.TelegramChat != 0;
     _botaoTelegram.Text = ligado ? "✈  Telegram ✔" : "✈  Telegram";
     Theme.StyleOutlineButton (_botaoTelegram);
+  }
+
+  private void AtualizarBotaoLembretes ()
+  {
+    var n = _config.LembretesRetirada.Count;
+    _botaoLembretes.Text = n > 0 ? $"⏰  Horários de retirada ({n})" : "⏰  Horários de retirada";
+    Theme.StyleOutlineButton (_botaoLembretes);
+  }
+
+  /// <summary>
+  ///     A cada 20 s: algum horário de retirada passou desde a última conferência? (Pega também o que
+  ///     passou com o PC dormindo, se foi há pouco.)
+  /// </summary>
+  private void ConferirLembretes ()
+  {
+    var agora = DateTime.Now;
+    var desde = _ultimaChecagemLembretes;
+    _ultimaChecagemLembretes = agora;
+    if (agora - desde > TimeSpan.FromMinutes (30))
+      desde = agora - TimeSpan.FromMinutes (30);
+    if (!_config.CproConectado)
+      return;
+    var tipo = Feriados.TipoDoDia (agora);
+    var hora = _config.LembretesRetirada
+        .Where (l => l.Dias.Contains (tipo) && TimeSpan.TryParse (l.Hora, out _))
+        .Select (l => agora.Date + TimeSpan.Parse (l.Hora))
+        .Where (h => h > desde && h <= agora)
+        .OrderBy (h => h)
+        .Cast<DateTime?> ()
+        .FirstOrDefault ();
+    if (hora is null)
+      return;
+    var esperando = _encomendasPortaria.Where (e => !e.Retirado && !ArquivadaNaPortaria (e)).ToList ();
+    if (esperando.Count == 0 && _config.LembrarSoComEncomenda)
+      return;
+    Avisar ("⏰ Hora de retirar na portaria",
+        esperando.Count switch
+        {
+          0 => $"A portaria está entregando agora ({hora:HH:mm}).",
+          1 => "Para retirar: " + esperando[0].Descricao,
+          _ => $"{esperando.Count} encomendas para retirar: " + string.Join (" · ", esperando.Select (e => e.Descricao))
+        });
   }
 
   private void AtualizarBotaoEmail ()
@@ -2116,6 +2171,11 @@ internal sealed class MainForm : Form
 
   private void AtualizarBotaoPortaria ()
   {
+    // Botões extras do topo: os dos avisos na tela de avisos, o dos horários na tela da portaria.
+    var naPortaria = _vendoPortaria && !_vendoAvisos;
+    _botaoLimparAvisos.Visible = _botaoTelegram.Visible = _botaoEmail.Visible = _vendoAvisos;
+    _botaoLembretes.Visible = naPortaria;
+    _acoesAvisos.Visible = _vendoAvisos || naPortaria;
     var aRetirar = _encomendasPortaria.Count (e => !e.Retirado && !ArquivadaNaPortaria (e));
     if (!_config.CproConectado)
     {
