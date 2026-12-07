@@ -22,6 +22,9 @@ android {
 
     buildTypes {
         release {
+            // Assinada com a chave de debug (a mesma do build de teste): instala por cima sem perder os dados.
+            // A versão otimizada é a que vai para o celular — o build de teste roda o Compose bem mais devagar.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

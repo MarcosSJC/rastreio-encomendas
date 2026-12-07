@@ -50,18 +50,24 @@ enum class Etapa(val texto: String) {
     CONSULTANDO("Consultando"),
 }
 
+// Compiladas uma vez só: a etapa é calculada a cada cartão que aparece na rolagem.
+private val PROBLEMA = Regex("devolv|ausente|não entregue|nao entregue|extravi|reembols|tentativa|recusad|atras")
+private val SAIU = Regex("saiu para entrega|em rota|out for delivery|a caminho do (seu )?endereço")
+private val RETIRAR = Regex("retirada|retirar|disponível para|aguardando retirada")
+private val PREPARANDO =
+    Regex("faturad|separa|prepara[nç]|aprovad|confirmad|pagamento|pedido (feito|realizado|recebido)|aguardando (envio|postagem)|nota fiscal")
+
 val PacoteEntity.etapa: Etapa
     get() {
         val t = ultimoEvento.orEmpty().lowercase()
         return when {
             entregue -> Etapa.ENTREGUE
             cancelado || erro != null ||
-                Regex("devolv|ausente|não entregue|nao entregue|extravi|reembols|tentativa|recusad|atras").containsMatchIn(t) -> Etapa.PROBLEMA
-            Regex("saiu para entrega|em rota|out for delivery|a caminho do (seu )?endereço").containsMatchIn(t) -> Etapa.SAIU
-            Regex("retirada|retirar|disponível para|aguardando retirada").containsMatchIn(t) -> Etapa.RETIRAR
+                PROBLEMA.containsMatchIn(t) -> Etapa.PROBLEMA
+            SAIU.containsMatchIn(t) -> Etapa.SAIU
+            RETIRAR.containsMatchIn(t) -> Etapa.RETIRAR
             ultimoEvento == null -> Etapa.CONSULTANDO
-            Regex("faturad|separa|prepara[nç]|aprovad|confirmad|pagamento|pedido (feito|realizado|recebido)|aguardando (envio|postagem)|nota fiscal")
-                .containsMatchIn(t) -> Etapa.PREPARANDO
+            PREPARANDO.containsMatchIn(t) -> Etapa.PREPARANDO
             else -> Etapa.TRANSITO
         }
     }
