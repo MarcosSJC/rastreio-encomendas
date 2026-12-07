@@ -1,6 +1,7 @@
 package com.rastreio.app.data
 
 import android.content.Context
+import com.rastreio.app.data.fontes.Email
 import com.rastreio.app.data.fontes.Telegram
 import com.rastreio.app.data.local.AvisoDao
 import com.rastreio.app.data.local.AvisoEntity
@@ -8,7 +9,7 @@ import com.rastreio.app.work.Notificacoes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Histórico de avisos + notificação no celular + Telegram (o Avisar do app de Windows). */
+/** Histórico de avisos + notificação no celular + Telegram + e-mail (o Avisar do app de Windows). */
 class AvisosRepository(
     private val context: Context,
     private val dao: AvisoDao,
@@ -27,6 +28,9 @@ class AvisosRepository(
         if (c.telegramPronto) {
             // Não segura a atualização esperando o Telegram.
             escopo.launch { Telegram.enviarNaFila(c.telegramToken, c.telegramChat, "$titulo\n$texto") }
+        }
+        if (c.emailLigado) {
+            escopo.launch { Email.enviarNaFila(c.emailConta, Cofre.abrir(c.emailSenhaProtegida), c.emailPara, titulo, texto) }
         }
     }
 

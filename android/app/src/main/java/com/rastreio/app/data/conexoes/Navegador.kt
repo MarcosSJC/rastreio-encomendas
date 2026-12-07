@@ -228,7 +228,15 @@ class Navegador private constructor(private val web: WebView) {
             cm.flush()
         }
 
-        /** Grava os cookies (o login) no disco. */
+        /**
+         * Grava os cookies (o login) no disco. Chamado ao conectar e depois de cada leitura de loja.
+         *
+         * Diferente do PC: lá o WebView2 apaga os cookies "de sessão" ao fechar, e o app regrava cada um com
+         * validade de 400 dias. O WebView do Android guarda os de sessão em disco também — conferido em 07/12/2026:
+         * os 41 cookies de sessão das lojas continuaram iguais depois de fechar o app à força. Não regravar
+         * aqui: o Android só mostra nome e valor (sem domínio, caminho, HttpOnly), então a cópia ficaria
+         * duplicada ao lado do original e, quando o site trocasse o original, a cópia velha estragaria o login.
+         */
         fun guardarLogin() = CookieManager.getInstance().flush()
 
         /** Abre um navegador escondido, roda [bloco] e fecha. */

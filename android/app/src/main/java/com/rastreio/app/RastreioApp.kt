@@ -5,6 +5,7 @@ import com.rastreio.app.modelo.nome
 import com.rastreio.app.modelo.textoStatus
 import com.rastreio.app.widget.EntregasWidget
 import com.rastreio.app.work.AtualizacaoWorker
+import com.rastreio.app.work.LembretesAlarme
 import com.rastreio.app.work.Notificacoes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,13 @@ class RastreioApp : Application() {
         escopo.launch {
             container.config.config.map { it.intervaloMinutos }.distinctUntilChanged()
                 .collect { AtualizacaoWorker.agendar(this@RastreioApp, it) }
+        }
+        // Lembretes de retirada: reagenda o alarme quando os horários ou a conexão da portaria mudam.
+        escopo.launch {
+            container.config.config
+                .map { Triple(it.lembretes, it.conectada(com.rastreio.app.data.conexoes.Loja.PORTARIA), it.lembrarSoComEncomenda) }
+                .distinctUntilChanged()
+                .collect { LembretesAlarme.agendar(this@RastreioApp, container.config.atual()) }
         }
         // Ícones das lojas: lê os guardados e baixa os que faltam (uma vez só); depois redesenha o widget.
         escopo.launch {

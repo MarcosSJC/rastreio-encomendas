@@ -12,6 +12,7 @@ import com.rastreio.app.data.conexoes.Loja
 import com.rastreio.app.ui.conexoes.ConexoesScreen
 import com.rastreio.app.ui.conexoes.LoginLojaScreen
 import com.rastreio.app.ui.configuracoes.ConfiguracoesScreen
+import com.rastreio.app.ui.portaria.LembretesScreen
 import com.rastreio.app.ui.portaria.PortariaScreen
 import com.rastreio.app.ui.detalhe.DetalheScreen
 import com.rastreio.app.ui.lista.ListaScreen
@@ -26,6 +27,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ConexoesRota
 @Serializable data class LoginLojaRota(val loja: String)
 @Serializable object PortariaRota
+@Serializable object LembretesRota
 
 /** Pedidos de fora do app: notificação tocada ou texto compartilhado. */
 sealed interface Destino {
@@ -91,7 +93,9 @@ fun Navegacao(destinos: Flow<Destino>) {
             PortariaScreen(
                 aoVoltar = { nav.popBackStack() },
                 aoConectar = { nav.navigate(LoginLojaRota(Loja.PORTARIA.name)) },
+                aoAbrirHorarios = { nav.navigate(LembretesRota) },
             )
         }
+        composable<LembretesRota> { LembretesScreen(aoVoltar = { nav.popBackStack() }) }
     }
 }

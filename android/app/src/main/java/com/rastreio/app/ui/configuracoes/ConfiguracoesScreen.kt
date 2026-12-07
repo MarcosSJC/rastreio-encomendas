@@ -59,7 +59,11 @@ import com.rastreio.app.BuildConfig
 import com.rastreio.app.data.Config
 import com.rastreio.app.data.ConfiguracoesRepository
 import com.rastreio.app.data.Tema
+import com.rastreio.app.data.Cofre
+import com.rastreio.app.data.fontes.Email
 import com.rastreio.app.data.fontes.Telegram
+import com.rastreio.app.ui.theme.LocalCoresExtras
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
 import com.rastreio.app.work.AtualizacaoWorker
@@ -124,6 +128,8 @@ fun ConfiguracoesScreen(aoVoltar: () -> Unit) {
             }
 
             Secao("✈  Receber os avisos no Telegram") { Telegram(c, repo) }
+
+            Secao("✉  Receber os avisos por e-mail") { EmailConfig(c, repo) }
 
             Secao("Aparência") {
                 Column(Modifier.selectableGroup()) {
@@ -203,6 +209,120 @@ private fun Telegram(c: Config, repo: ConfiguracoesRepository) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** Mesmo esquema da janela "Avisos por e-mail" do PC: conta, senha de app e destino; Conectar manda uma confirmação. */
+@Composable
+private fun EmailConfig(c: Config, repo: ConfiguracoesRepository) {
+    val escopo = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var conta by rememberSaveable(c.emailConta) { mutableStateOf(c.emailConta) }
+    var senha by remember { mutableStateOf("") }
+    var para by rememberSaveable(c.emailPara) { mutableStateOf(c.emailPara) }
+    var mensagem by remember { mutableStateOf<String?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+
+    Text(
+        "Os avisos saem da sua própria conta de e-mail. A conta precisa de uma \"senha de app\" (não a senha normal):\n" +
+            "1. Na Conta Google, ative a verificação em duas etapas (se ainda não tiver).\n" +
+            "2. Abra \"Senhas de app\", crie uma com o nome Rastreio e copie as 16 letras.\n" +
+            "3. Cole abaixo e toque em Conectar. A senha fica só neste celular, protegida pelo Android.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    TextButton(onClick = { uri.openUri(Email.PAGINA_SENHA_GMAIL) }) { Text("Abrir \"Senhas de app\" do Google") }
+    OutlinedTextField(
+        value = conta,
+        onValueChange = { conta = it.trim() },
+        label = { Text("Seu e-mail (a conta que envia)") },
+        placeholder = { Text("ex.: voce@gmail.com") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = senha,
+        onValueChange = { senha = it },
+        label = { Text("Senha de app") },
+        placeholder = { Text(if (c.emailLigado) "(guardada — cole outra só se quiser trocar)" else "16 letras") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = para,
+        onValueChange = { para = it.trim() },
+        label = { Text("Mandar para (vazio = você mesmo)") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+        Button(enabled = !ocupado, onClick = {
+            escopo.launch {
+                ocupado = true
+                mensagem = conectarEmail(c, conta, senha, para, repo) { mensagem = it }
+                if (mensagem?.startsWith("✔") == true) senha = ""
+                ocupado = false
+            }
+        }) { Text("Conectar") }
+        OutlinedButton(enabled = !ocupado && c.emailLigado, onClick = {
+            escopo.launch {
+                ocupado = true
+                val erro = Email.enviar(
+                    c.emailConta, Cofre.abrir(c.emailSenhaProtegida), c.emailPara,
+                    "📦 Teste do Rastreio de Encomendas", "Os avisos estão chegando.",
+                )
+                mensagem = if (erro == null) "✔ E-mail de teste enviado." else "Não consegui enviar: $erro"
+                ocupado = false
+            }
+        }) { Text("Enviar teste") }
+        OutlinedButton(enabled = !ocupado && c.emailLigado, onClick = {
+            escopo.launch {
+                repo.emailAtivo(false)
+                mensagem = null
+            }
+        }) { Text("Desligar") }
+        if (ocupado) CircularProgressIndicator(Modifier.padding(top = 10.dp).width(20.dp).height(20.dp), strokeWidth = 2.dp)
+    }
+    val m = mensagem
+    Text(
+        m ?: if (c.emailLigado) {
+            "✔ Ligado: os avisos também vão para ${c.emailPara.ifEmpty { c.emailConta }}."
+        } else {
+            "Desligado: os avisos aparecem só aqui no celular."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = when {
+            m != null && !m.startsWith("✔") -> MaterialTheme.colorScheme.error
+            c.emailLigado || m != null -> LocalCoresExtras.current.entregue
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
+}
+
+/** O ConectarAsync do PC: confere, manda a confirmação e só então guarda. Devolve a mensagem para a tela. */
+private suspend fun conectarEmail(
+    c: Config,
+    conta: String,
+    senha: String,
+    para: String,
+    repo: ConfiguracoesRepository,
+    progresso: (String) -> Unit,
+): String {
+    if (!conta.contains('@') || (para.isNotEmpty() && !para.contains('@'))) return "Confira o e-mail."
+    // Sem senha nova: reaproveita a guardada (só se a conta for a mesma).
+    val reaproveitar = senha.isBlank() && c.emailSenhaProtegida.isNotEmpty() && conta.equals(c.emailConta, ignoreCase = true)
+    if (senha.isBlank() && !reaproveitar) return "Cole a senha de app."
+    progresso("Enviando e-mail de confirmação…")
+    val protegida = if (reaproveitar) c.emailSenhaProtegida else Cofre.proteger(senha.trim())
+    val erro = Email.enviar(
+        conta, Cofre.abrir(protegida), para,
+        "✅ Rastreio de Encomendas conectado", "Os avisos das suas encomendas vão chegar neste e-mail.",
+    )
+    if (erro != null) return "Não consegui enviar: $erro"
+    repo.emailConectado(conta, para, protegida)
+    return "✔ Conectado. Mandei um e-mail de confirmação para ${para.ifEmpty { conta }}."
 }
 
 private suspend fun conectar(token: String, repo: ConfiguracoesRepository, progresso: (String) -> Unit): String {

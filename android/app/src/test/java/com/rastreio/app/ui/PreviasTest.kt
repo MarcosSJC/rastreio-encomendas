@@ -11,7 +11,9 @@ import com.rastreio.app.data.Ordem
 import com.rastreio.app.data.Tema
 import com.rastreio.app.data.local.EventoEntity
 import com.rastreio.app.data.local.PacoteEntity
+import com.rastreio.app.modelo.LembreteRetirada
 import com.rastreio.app.modelo.entregue
+import com.rastreio.app.ui.portaria.LembretesConteudo
 import com.rastreio.app.ui.detalhe.DetalheConteudo
 import com.rastreio.app.ui.lista.AcoesLista
 import com.rastreio.app.ui.lista.EstadoLista
@@ -98,6 +100,23 @@ class PreviasTest {
     @Test fun detalhe() = detalhe(Tema.CLARO, "3-detalhe.png")
 
     @Test fun detalheEscuro() = detalhe(Tema.ESCURO, "4-detalhe-escuro.png")
+
+    @Test fun horariosDeRetirada() {
+        compose.setContent {
+            RastreioTheme(tema = Tema.ESCURO) {
+                LembretesConteudo(
+                    lembretes = listOf(
+                        LembreteRetirada("15:00", listOf(1, 2, 3, 4, 5, 6)),
+                        LembreteRetirada("08:00", listOf(1, 2, 3, 4, 5, 6)),
+                        LembreteRetirada("10:00", listOf(0)),
+                    ),
+                    soComEncomenda = true, portariaConectada = true,
+                    aoIncluir = { _, _ -> }, aoApagar = {}, aoMudarSoComEncomenda = {}, aoFechar = {},
+                )
+            }
+        }
+        compose.onRoot().captureRoboImage("build/previas/5-horarios.png")
+    }
 
     private fun detalhe(tema: Tema, arquivo: String) {
         val eventos = listOf(

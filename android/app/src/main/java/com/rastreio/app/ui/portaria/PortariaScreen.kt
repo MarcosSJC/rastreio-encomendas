@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,7 +54,7 @@ private val FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 /** Encomendas que chegaram na portaria do condomínio (a tela "Portaria" do PC). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit) {
+fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit, aoAbrirHorarios: () -> Unit) {
     val c = appContainer()
     val encomendas by c.portaria.encomendas.collectAsState()
     val config by c.config.config.collectAsState(initial = null)
@@ -90,6 +93,21 @@ fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit) {
                         )
                         Button(onClick = aoConectar, modifier = Modifier.padding(top = 12.dp)) { Text("Conectar portaria") }
                     }
+                }
+            }
+            item {
+                // Mesmo padrão dos botões de cima da lista (Lojas, Portaria).
+                Button(
+                    onClick = aoAbrirHorarios,
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Text(
+                        "⏰ Horários de retirada (${config?.lembretes?.size ?: 0})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             item {

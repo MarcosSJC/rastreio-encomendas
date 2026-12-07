@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.rastreio.app.modelo.LembreteRetirada
+import com.rastreio.app.modelo.Lembretes
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 enum class Tema(val texto: String) {
@@ -48,6 +52,11 @@ data class Config(
     val telegramToken: String = "",
     val telegramChat: Long = 0,
     val telegramNome: String = "",
+    /** Avisos por e-mail (o EmailForm do PC): conta que envia, destino (vazio = a própria conta) e a senha de app protegida. */
+    val emailAtivo: Boolean = false,
+    val emailConta: String = "",
+    val emailPara: String = "",
+    val emailSenhaProtegida: String = "",
     val tema: Tema = Tema.SISTEMA,
     val coresDoSistema: Boolean = false,
     val ordem: Ordem = Ordem.ATUALIZACAO,
@@ -60,10 +69,16 @@ data class Config(
     /** Portaria: encomendas já avisadas (as mais recentes) e as excluídas pelo usuário. */
     val portariaAvisados: List<String> = emptyList(),
     val portariaExcluidos: Set<String> = emptySet(),
+    /** Horários de retirada na portaria (o LembretesRetirada do PC). */
+    val lembretes: List<LembreteRetirada> = emptyList(),
+    val lembrarSoComEncomenda: Boolean = true,
 ) {
     fun conectada(loja: com.rastreio.app.data.conexoes.Loja) = loja.name in conectadas
 
     val telegramPronto: Boolean get() = telegramAtivo && telegramChat != 0L && telegramToken.isNotBlank()
+
+    /** Como o Email.Ligado do PC. */
+    val emailLigado: Boolean get() = emailAtivo && emailConta.contains('@') && emailSenhaProtegida.isNotEmpty()
 
     companion object {
         val INTERVALOS = listOf(
@@ -91,6 +106,10 @@ class ConfiguracoesRepository(context: Context) {
         val TG_TOKEN = stringPreferencesKey("telegram_token")
         val TG_CHAT = longPreferencesKey("telegram_chat")
         val TG_NOME = stringPreferencesKey("telegram_nome")
+        val EMAIL_ATIVO = booleanPreferencesKey("email_ativo")
+        val EMAIL_CONTA = stringPreferencesKey("email_conta")
+        val EMAIL_PARA = stringPreferencesKey("email_para")
+        val EMAIL_SENHA = stringPreferencesKey("email_senha_protegida")
         val TEMA = stringPreferencesKey("tema")
         val CORES = booleanPreferencesKey("cores_do_sistema")
         val ORDEM = stringPreferencesKey("ordem")
@@ -100,6 +119,8 @@ class ConfiguracoesRepository(context: Context) {
         val IGNORADOS = stringSetPreferencesKey("ignorados")
         val PORTARIA_AVISADOS = stringPreferencesKey("portaria_avisados")
         val PORTARIA_EXCLUIDOS = stringSetPreferencesKey("portaria_excluidos")
+        val LEMBRETES = stringPreferencesKey("lembretes_retirada")
+        val SO_COM_ENCOMENDA = booleanPreferencesKey("lembrar_so_com_encomenda")
     }
 
     val config: Flow<Config> = store.data
@@ -115,6 +136,10 @@ class ConfiguracoesRepository(context: Context) {
                 telegramToken = p[K.TG_TOKEN] ?: "",
                 telegramChat = p[K.TG_CHAT] ?: 0,
                 telegramNome = p[K.TG_NOME] ?: "",
+                emailAtivo = p[K.EMAIL_ATIVO] ?: false,
+                emailConta = p[K.EMAIL_CONTA] ?: "",
+                emailPara = p[K.EMAIL_PARA] ?: "",
+                emailSenhaProtegida = p[K.EMAIL_SENHA] ?: "",
                 tema = Tema.entries.firstOrNull { it.name == p[K.TEMA] } ?: Tema.SISTEMA,
                 coresDoSistema = p[K.CORES] ?: false,
                 ordem = Ordem.entries.firstOrNull { it.name == p[K.ORDEM] } ?: Ordem.ATUALIZACAO,
@@ -124,6 +149,8 @@ class ConfiguracoesRepository(context: Context) {
                 ignorados = p[K.IGNORADOS] ?: emptySet(),
                 portariaAvisados = p[K.PORTARIA_AVISADOS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
                 portariaExcluidos = p[K.PORTARIA_EXCLUIDOS] ?: emptySet(),
+                lembretes = p[K.LEMBRETES]?.let { runCatching { json.decodeFromString(listaLembretes, it) }.getOrNull() } ?: emptyList(),
+                lembrarSoComEncomenda = p[K.SO_COM_ENCOMENDA] ?: true,
             )
         }
 
@@ -158,6 +185,28 @@ class ConfiguracoesRepository(context: Context) {
     suspend fun portariaExcluir(chaves: Collection<String>) = store.edit {
         it[K.PORTARIA_EXCLUIDOS] = (it[K.PORTARIA_EXCLUIDOS] ?: emptySet()) + chaves
     }
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listaLembretes = ListSerializer(LembreteRetirada.serializer())
+
+    private suspend fun lembretes(muda: (List<LembreteRetirada>) -> List<LembreteRetirada>) = store.edit {
+        val atual = it[K.LEMBRETES]?.let { t -> runCatching { json.decodeFromString(listaLembretes, t) }.getOrNull() } ?: emptyList()
+        it[K.LEMBRETES] = json.encodeToString(listaLembretes, muda(atual))
+    }
+
+    /** Inclui o horário (ou junta os dias, se a hora já existe). */
+    suspend fun incluirLembrete(hora: String, dias: Collection<Int>) = lembretes { Lembretes.incluir(it, hora, dias) }
+    suspend fun apagarLembrete(hora: String) = lembretes { l -> l.filter { it.hora != hora } }
+    suspend fun lembrarSoComEncomenda(v: Boolean) = store.edit { it[K.SO_COM_ENCOMENDA] = v }
+
+    suspend fun emailConectado(conta: String, para: String, senhaProtegida: String) = store.edit {
+        it[K.EMAIL_CONTA] = conta
+        it[K.EMAIL_PARA] = para
+        it[K.EMAIL_SENHA] = senhaProtegida
+        it[K.EMAIL_ATIVO] = true
+    }
+
+    suspend fun emailAtivo(v: Boolean) = store.edit { it[K.EMAIL_ATIVO] = v }
 
     suspend fun telegramAtivo(v: Boolean) = store.edit { it[K.TG_ATIVO] = v }
     suspend fun telegramConectado(token: String, chat: Long, nome: String) = store.edit {
