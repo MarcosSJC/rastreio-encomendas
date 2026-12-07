@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 
@@ -60,6 +62,78 @@ internal static class MercadoLivre
     {
       ctl.Close ();
     }
+  }
+
+  /// <summary>
+  ///     Etapas do envio com data e hora reais, lidas da página "detalhe do envio" (bloco "story" dentro da página).
+  ///     O link da compra (/status) é aberto e, se ele não trouxer as etapas, segue para a página do envio.
+  /// </summary>
+  internal static async Task<List<Evento>> EtapasAsync (IntPtr janela, string link)
+  {
+    var amb = await AmbienteAsync ();
+    var ctl = await amb.CreateCoreWebView2ControllerAsync (janela);
+    try
+    {
+      ctl.IsVisible = false;
+      var web = ctl.CoreWebView2;
+      var html = await HtmlAsync (web, link);
+      if (html is not null && !html.Contains ("\"story\":[", StringComparison.Ordinal)
+          && Regex.Match (html, @"shipments(?:\\u002F|/)(?:v2(?:\\u002F|/))?(\d{6,})(?:\\u002F|/)") is { Success: true } m)
+        html = await HtmlAsync (web, $"https://myaccount.mercadolivre.com.br/shipments/{m.Groups[1].Value}/detail");
+      return html is null ? new () : LerEtapas (html);
+    }
+    finally
+    {
+      ctl.Close ();
+    }
+  }
+
+  internal static List<Evento> LerEtapas (string html)
+  {
+    var eventos = new List<Evento> ();
+    var i = html.IndexOf ("\"story\":[", StringComparison.Ordinal);
+    if (i < 0)
+      return eventos;
+    var bytes = Encoding.UTF8.GetBytes (html[(i + 8)..]);
+    var leitor = new Utf8JsonReader (bytes);
+    if (!leitor.Read ())
+      return eventos;
+    leitor.Skip ();
+    using var doc = JsonDocument.Parse (bytes.AsMemory (0, (int)leitor.BytesConsumed));
+    foreach (var etapa in doc.RootElement.EnumerateArray ())
+    {
+      var nome = (Texto (etapa, "message") ?? "").Trim ();
+      if (!etapa.TryGetProperty ("submilestones", out var subs) || subs.ValueKind != JsonValueKind.Array)
+        continue;
+      foreach (var s in subs.EnumerateArray ())
+      {
+        if (!DateTimeOffset.TryParse (Texto (s, "date"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var quando))
+          continue;
+        var msg = Regex.Replace (Texto (s, "message") ?? "", @"\s+", " ").Trim ().TrimEnd ('.');
+        var texto = nome.Length == 0 ? msg : msg.Length == 0 || msg.Equals (nome, StringComparison.OrdinalIgnoreCase) ? nome : $"{nome} — {msg}";
+        if (texto.Length > 0)
+          eventos.Add (new Evento (quando.LocalDateTime, texto));
+      }
+    }
+    return eventos.OrderByDescending (e => e.Quando).ToList ();
+  }
+
+  private static async Task<string?> HtmlAsync (CoreWebView2 web, string url)
+  {
+    var pronto = new TaskCompletionSource<bool> ();
+    void Fim (object? s, CoreWebView2NavigationCompletedEventArgs e) => pronto.TrySetResult (e.IsSuccess);
+    web.NavigationCompleted += Fim;
+    try
+    {
+      web.Navigate (url);
+      if (await Task.WhenAny (pronto.Task, Task.Delay (TimeSpan.FromSeconds (40))) != pronto.Task || !pronto.Task.Result)
+        return null;
+    }
+    finally
+    {
+      web.NavigationCompleted -= Fim;
+    }
+    return JsonSerializer.Deserialize<string?> (await web.ExecuteScriptAsync ("document.documentElement.outerHTML"));
   }
 
   /// <summary>Abre uma página do Mercado Livre escondida e devolve o texto visível dela.</summary>

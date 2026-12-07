@@ -1960,6 +1960,8 @@ internal sealed class MainForm : Form
       p.ConsultadoEm = agora;
     }
 
+    var statusMl = compras.ToDictionary (c => "ML " + c.Id, c => c.Status);
+
     // Data da compra: lida uma vez na página do pedido.
     foreach (var p in doMl.Where (p => p.DataCompra is null && p.Link is not null && !p.Finalizado))
     {
@@ -1970,6 +1972,30 @@ internal sealed class MainForm : Form
       catch
       {
         // tenta de novo na próxima atualização
+      }
+    }
+
+    // Etapas com data e hora reais (página do envio); se a página não trouxer, fica o status lido da lista.
+    foreach (var p in doMl.Where (p => p.Link is not null && !p.Finalizado && statusMl.ContainsKey (p.Codigo)))
+    {
+      try
+      {
+        var etapas = await MercadoLivre.EtapasAsync (Handle, p.Link!);
+        if (etapas.Count > 0)
+        {
+          // Status da lista que a página do envio não mostra (ex.: "Reagendado"): fica por cima, com a hora em que apareceu.
+          var status = statusMl[p.Codigo];
+          var extra = status.Length > 0 && !etapas[0].Descricao.StartsWith (status, StringComparison.OrdinalIgnoreCase)
+              ? p.Eventos.FirstOrDefault (e => e.Descricao.StartsWith (status, StringComparison.OrdinalIgnoreCase) && e.Quando >= etapas[0].Quando)
+              : null;
+          if (extra is not null)
+            etapas.Insert (0, extra);
+          p.Eventos = etapas;
+        }
+      }
+      catch
+      {
+        // fica o status da lista; tenta de novo na próxima atualização
       }
     }
 
