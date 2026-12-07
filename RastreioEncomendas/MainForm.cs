@@ -104,6 +104,9 @@ internal sealed class MainForm : Form
   public MainForm ()
   {
     _pacotes = Armazenamento.Carregar ();
+    // Links da Samsung gravados antes com a chave escapada ("%3D"): a página não achava o pedido.
+    foreach (var p in _pacotes.Where (p => p.Transportadora == Samsung.Transportadora && p.Chave is not null))
+      p.Link = Samsung.LinkDaChave (p.Chave!);
     _proximoAviso.Tick += (_, _) => MostrarProximoAviso ();
 
     Text = "Rastreio de Encomendas";

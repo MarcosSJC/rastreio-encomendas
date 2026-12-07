@@ -50,7 +50,11 @@ internal static class Samsung
     return m.Success ? Uri.UnescapeDataString (m.Groups[1].Value) : null;
   }
 
-  internal static string LinkDaChave (string chave) => Pagina + Uri.EscapeDataString (chave);
+  /// <summary>
+  ///     Página de rastreio do pedido. A página lê tudo depois do primeiro "=" sem decodificar, então a chave
+  ///     (base64, termina em "=") vai do jeito que é — escapada ("%3D") a página não acha o pedido.
+  /// </summary>
+  internal static string LinkDaChave (string chave) => Pagina + chave;
 
   public static async Task<ConsultaSamsung> ConsultarAsync (string chave)
   {
