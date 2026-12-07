@@ -56,6 +56,12 @@ class FontesTest {
         val link = "https://plusla.samsungscl.com/cello/tms/html/tms/prime/ext/TmsTrackAndTraceBrExt.html?TRACKING_NO=ABC%2B123&x=1"
         assertEquals("ABC+123", Samsung.chaveDoLink("Acompanhe seu pedido: $link"))
         assertNull(Samsung.chaveDoLink("https://example.com/?TRACKING_NO=1"))
+        // Chave base64: o link leva a chave crua (a página não decodifica) e a leitura mantém "+", "/" e "=".
+        val chave = "aB+c/9xyz=="
+        val novo = Samsung.linkDaChave(chave)
+        assertEquals("https://plusla.samsungscl.com/cello/tms/html/tms/prime/ext/TmsTrackAndTraceBrExt.html?TRACKING_NO=aB+c/9xyz==", novo)
+        assertEquals(chave, Samsung.chaveDoLink(novo))
+        assertEquals(chave, Samsung.chaveDoLink(novo.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D").replace("NO%3D", "NO=")))
 
         val r = Samsung.interpretar(
             json(

@@ -67,6 +67,17 @@ class PacotesRepository(
         return id
     }
 
+    /**
+     * Links da Samsung gravados antes com a chave escapada ("%3D"): a página não achava o pedido. Refaz o link de
+     * todo pacote Samsung com chave (como o PC faz ao abrir).
+     */
+    suspend fun corrigirLinksSamsung() = trava.withLock {
+        for (p in dao.todos().filter { it.transportadora == Lojas.SAMSUNG && it.chave != null }) {
+            val link = Samsung.linkDaChave(p.chave!!)
+            if (p.link != link) dao.atualizar(p.copy(link = link))
+        }
+    }
+
     /** Consulta uma encomenda só (botão Atualizar do detalhe). */
     suspend fun atualizarUma(id: Long) {
         val p = dao.get(id) ?: return

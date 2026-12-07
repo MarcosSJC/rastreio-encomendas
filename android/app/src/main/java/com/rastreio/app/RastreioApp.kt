@@ -38,6 +38,7 @@ class RastreioApp : Application() {
                 .distinctUntilChanged()
                 .collect { LembretesAlarme.agendar(this@RastreioApp, container.config.atual()) }
         }
+        escopo.launch { runCatching { container.pacotes.corrigirLinksSamsung() } }
         // Ícones das lojas: lê os guardados e baixa os que faltam (uma vez só); depois redesenha o widget.
         escopo.launch {
             runCatching { com.rastreio.app.data.Icones.preparar(this@RastreioApp) }

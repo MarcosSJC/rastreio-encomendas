@@ -7,7 +7,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLDecoder
-import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -40,10 +39,15 @@ object Samsung {
     /** Tira a chave do pedido de um link de rastreio da Samsung, ou null se não for um. */
     fun chaveDoLink(texto: String): String? {
         if (!texto.contains("samsungscl.com", ignoreCase = true)) return null
-        return TRACKING_NO.find(texto)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8") }
+        // Só desfaz os "%XX" (como o Uri.UnescapeDataString do PC): o "+" é parte da chave, não espaço.
+        return TRACKING_NO.find(texto)?.groupValues?.get(1)?.let { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }
     }
 
-    fun linkDaChave(chave: String): String = PAGINA + URLEncoder.encode(chave, "UTF-8")
+    /**
+     * Link da página de rastreio com a chave crua, sem escapar: o script da página pega tudo depois do primeiro "="
+     * do endereço como está e manda para a API. Escapada, a chave base64 ("...=" → "...%3D") não acha o pedido.
+     */
+    fun linkDaChave(chave: String): String = PAGINA + chave
 
     suspend fun consultar(chave: String): ConsultaSamsung {
         val corpo = buildJsonObject {
