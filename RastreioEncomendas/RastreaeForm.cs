@@ -68,6 +68,7 @@ internal sealed class RastreaeForm : Form
     if (Conectado)
       return;
     Conectado = true;
+    _ = Rastreae.GuardarSessaoAsync (_web.CoreWebView2);
     _aviso.Text = "✔ Conectado! Buscando suas encomendas…";
     _aviso.BackColor = Theme.SecondaryDark;
     // Login detectado: fecha sozinha depois de um instante (dá para ver a confirmação).

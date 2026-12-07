@@ -22,6 +22,13 @@ internal static class Rastreae
 
   internal static string PaginaResultado (string codigo) => "https://rastreae.com.br/resultado/" + Uri.EscapeDataString (codigo);
 
+  /// <summary>Torna permanentes os cookies de sessão do site e da API (o login não cai ao fechar o app).</summary>
+  internal static async Task GuardarSessaoAsync (Microsoft.Web.WebView2.Core.CoreWebView2 web)
+  {
+    await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri ("https://rastreae.com.br/"));
+    await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri ("https://" + Api));
+  }
+
   internal static bool EhListaDeEncomendas (string url) =>
       url.Contains (Api + "me/encomendas", StringComparison.OrdinalIgnoreCase);
 
@@ -43,6 +50,9 @@ internal static class Rastreae
           return null;
         throw new HttpRequestException ("O Rastreaê não respondeu.");
       }
+
+      // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app).
+      await Rastreae.GuardarSessaoAsync (web);
 
       var itens = new List<EncomendaRastreae> ();
       foreach (var lista in listas)
