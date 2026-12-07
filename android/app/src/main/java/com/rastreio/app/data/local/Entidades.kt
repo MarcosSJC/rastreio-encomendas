@@ -1,5 +1,6 @@
 package com.rastreio.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -57,6 +58,8 @@ data class EventoEntity(
     val posicao: Int,
     val quando: Long,
     val descricao: String,
+    /** A transportadora só informa o dia: a tela mostra "07/12", sem hora. */
+    @ColumnInfo(defaultValue = "0") val semHora: Boolean = false,
 )
 
 /** Um aviso já mostrado, guardado para consultar depois. */

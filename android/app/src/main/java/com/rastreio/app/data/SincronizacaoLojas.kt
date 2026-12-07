@@ -405,7 +405,7 @@ class SincronizacaoLojas(
     private suspend fun novo(p: PacoteEntity): PacoteEntity = p.copy(id = dao.inserir(p))
 
     private suspend fun eventosDe(p: PacoteEntity): List<Evento> =
-        if (p.id == 0L) emptyList() else dao.eventos(p.id).map { Evento(it.quando, it.descricao) }
+        if (p.id == 0L) emptyList() else dao.eventos(p.id).map { Evento(it.quando, it.descricao, it.semHora) }
 
     /** Salva o pacote; com [eventos], troca o histórico (e o último evento mostrado na lista). */
     private suspend fun salvar(p: PacoteEntity, eventos: List<Evento>?) {
@@ -416,7 +416,7 @@ class SincronizacaoLojas(
         val n = p.copy(ultimoEvento = eventos.firstOrNull()?.descricao, ultimoEventoEm = eventos.firstOrNull()?.quando)
         dao.salvarComEventos(
             n,
-            eventos.mapIndexed { i, e -> EventoEntity(pacoteId = n.id, posicao = i, quando = e.quando, descricao = e.descricao) },
+            eventos.mapIndexed { i, e -> EventoEntity(pacoteId = n.id, posicao = i, quando = e.quando, descricao = e.descricao, semHora = e.semHora) },
         )
     }
 

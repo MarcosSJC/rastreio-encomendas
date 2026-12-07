@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,7 +53,10 @@ import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.rastreio.app.data.EscolherTransportadora
+import com.rastreio.app.data.fontes.AzulCargo
 import com.rastreio.app.data.fontes.ConsultaException
+import com.rastreio.app.modelo.Lojas
 import com.rastreio.app.ui.comum.CodigoLido
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
@@ -75,20 +80,23 @@ fun AdicionarScreen(
     var apelido by rememberSaveable { mutableStateOf("") }
     var erro by remember { mutableStateOf<String?>(null) }
     var salvando by remember { mutableStateOf(false) }
+    var escolha by remember { mutableStateOf<EscolherTransportadora?>(null) }
 
     val escanear = {
         abrirLeitor(context, { codigo = CodigoLido.extrair(it); erro = null }, { erro = it })
     }
     LaunchedEffect(Unit) { if (abrirCamera) escanear() else foco.requestFocus() }
 
-    fun adicionar() {
+    fun adicionar(escolhida: String? = null) {
         if (salvando) return
         escopo.launch {
             salvando = true
             try {
-                aoAdicionar(repo.adicionar(codigo, apelido))
+                aoAdicionar(repo.adicionar(codigo, apelido, escolhida))
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: EscolherTransportadora) {
+                escolha = e
             } catch (e: ConsultaException) {
                 erro = e.message
             } finally {
@@ -125,7 +133,10 @@ fun AdicionarScreen(
                 placeholder = { Text("ex.: BR123456789012A") },
                 isError = erro != null,
                 supportingText = {
-                    Text(erro ?: "Correios (AB123456789BR), Shopee (BR…) ou o link \"Acompanhe seu pedido\" da Samsung.")
+                    Text(
+                        erro ?: "Correios (AB123456789BR), Shopee (BR…), número do pedido da Azul Cargo ou o link " +
+                            "\"Acompanhe seu pedido\" da Samsung.",
+                    )
                 },
                 trailingIcon = {
                     IconButton(onClick = {
@@ -161,7 +172,7 @@ fun AdicionarScreen(
                 Text("Escanear a etiqueta")
             }
             Button(
-                onClick = ::adicionar,
+                onClick = { adicionar() },
                 enabled = codigo.isNotBlank() && !salvando,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
@@ -174,6 +185,38 @@ fun AdicionarScreen(
                 }
             }
         }
+    }
+
+    // Número que serve para mais de uma opção: pergunta qual (o menu embaixo do Adicionar no PC).
+    escolha?.let { e ->
+        AlertDialog(
+            onDismissRequest = { escolha = null },
+            title = { Text("Esse número é de qual opção?") },
+            text = {
+                Column {
+                    val opcao = Modifier.fillMaxWidth()
+                    if (e.azul != null) {
+                        TextButton(onClick = { escolha = null; aoAdicionar(e.azul.id) }, modifier = opcao) {
+                            Text("${AzulCargo.TRANSPORTADORA} — já está na lista (mostrar)", Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        TextButton(onClick = { escolha = null; adicionar(AzulCargo.TRANSPORTADORA) }, modifier = opcao) {
+                            Text("Pedido levado pela ${AzulCargo.TRANSPORTADORA}", Modifier.fillMaxWidth())
+                        }
+                    }
+                    e.naLista.forEach { p ->
+                        TextButton(onClick = { escolha = null; aoAdicionar(p.id) }, modifier = opcao) {
+                            Text("${p.transportadora} — já está na lista (mostrar)", Modifier.fillMaxWidth())
+                        }
+                    }
+                    TextButton(onClick = { escolha = null; adicionar(Lojas.SHOPEE) }, modifier = opcao) {
+                        Text("Código da Shopee", Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { escolha = null }) { Text("Cancelar") } },
+        )
     }
 }
 

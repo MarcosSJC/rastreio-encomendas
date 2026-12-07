@@ -339,7 +339,8 @@ private fun ItemDoHistorico(e: EventoEntity, primeiro: Boolean, ultimo: Boolean,
                 fontWeight = if (primeiro) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(
-                Formatos.dataHora(e.quando),
+                // Só o dia quando a transportadora não informa a hora (sem horário inventado).
+                if (e.semHora) Formatos.data(e.quando) else Formatos.dataHora(e.quando),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

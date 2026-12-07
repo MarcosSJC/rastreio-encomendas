@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [PacoteEntity::class, EventoEntity::class, AvisoEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,7 +19,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun criar(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "rastreio.db")
-                .addMigrations(DE_1_PARA_2)
+                .addMigrations(DE_1_PARA_2, DE_2_PARA_3)
                 .build()
 
         /** Versão 1.1: compras vindas das contas das lojas (pedido, código da transportadora, link de rastreio). */
@@ -28,6 +28,13 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE pacotes ADD COLUMN pedido TEXT")
                 db.execSQL("ALTER TABLE pacotes ADD COLUMN rastreio TEXT")
                 db.execSQL("ALTER TABLE pacotes ADD COLUMN linkRastreio TEXT")
+            }
+        }
+
+        /** Eventos que só têm o dia (Azul Cargo). */
+        private val DE_2_PARA_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE eventos ADD COLUMN semHora INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

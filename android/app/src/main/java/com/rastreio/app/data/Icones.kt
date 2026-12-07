@@ -55,6 +55,7 @@ object Icones {
                 "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=$base&size=128",
                 "$base/apple-touch-icon.png",
                 "https://www.google.com/s2/favicons?domain_url=$base&sz=128",
+                "$base/favicon.ico", // o do próprio site (Azul: app.azullogistica.com.br/favicon.ico)
             )
         }
         var melhor: Bitmap? = null

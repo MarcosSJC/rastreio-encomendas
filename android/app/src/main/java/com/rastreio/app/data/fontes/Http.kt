@@ -22,8 +22,8 @@ import java.util.concurrent.TimeUnit
 /** Erro com mensagem curta para mostrar ao usuário. */
 class ConsultaException(message: String) : Exception(message)
 
-/** Um evento do histórico de rastreio. */
-data class Evento(val quando: Long, val descricao: String)
+/** Um evento do histórico de rastreio. [semHora]: a transportadora só informa o dia (Azul Cargo). */
+data class Evento(val quando: Long, val descricao: String, val semHora: Boolean = false)
 
 internal object Http {
     const val NAVEGADOR = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
@@ -36,8 +36,8 @@ internal object Http {
 
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun texto(request: Request): String = withContext(Dispatchers.IO) {
-        cliente.newCall(request).execute().use { resp ->
+    suspend fun texto(request: Request, http: OkHttpClient = cliente): String = withContext(Dispatchers.IO) {
+        http.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             resp.body.string()
         }

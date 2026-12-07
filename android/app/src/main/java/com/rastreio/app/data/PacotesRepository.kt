@@ -3,6 +3,7 @@ package com.rastreio.app.data
 import com.rastreio.app.data.fontes.ConsultaException
 import com.rastreio.app.data.fontes.Correios
 import com.rastreio.app.data.fontes.Evento
+import com.rastreio.app.data.fontes.AzulCargo
 import com.rastreio.app.data.fontes.Samsung
 import com.rastreio.app.data.fontes.Shopee
 import com.rastreio.app.data.local.EventoEntity
@@ -35,9 +36,10 @@ class PacotesRepository(
 
     /**
      * Cadastra um código ou link (como o AdicionarAsync do PC) e já consulta.
-     * Devolve o id; lança [ConsultaException] com a mensagem para o usuário.
+     * Devolve o id; lança [ConsultaException] com a mensagem para o usuário, ou [EscolherTransportadora] quando o
+     * número serve para mais de uma opção ([escolhida] = a opção que a pessoa tocou).
      */
-    suspend fun adicionar(texto: String, apelido: String): Long {
+    suspend fun adicionar(texto: String, apelido: String, escolhida: String? = null): Long {
         var codigo = texto.trim().replace(" ", "")
         if (codigo.isEmpty()) throw ConsultaException("Cole ou digite um código.")
         if (!codigo.startsWith("http", ignoreCase = true)) codigo = codigo.uppercase()
@@ -55,11 +57,26 @@ class PacotesRepository(
                 )
             }
             Correios.ehCodigo(codigo) -> novo = novo.copy(transportadora = Lojas.CORREIOS)
+            escolhida == AzulCargo.TRANSPORTADORA ->
+                novo = novo.copy(transportadora = AzulCargo.TRANSPORTADORA, link = AzulCargo.pagina(codigo))
+            escolhida == null && AzulCargo.podeSer(codigo) -> {
+                // Número só de dígitos: pode ser pedido levado pela Azul e também uma compra que já está na lista
+                // (ex.: pedido Samsung entregue pela Azul) — pergunta qual.
+                val todos = dao.todos().filter { it.codigo == codigo }
+                throw EscolherTransportadora(
+                    codigo,
+                    azul = todos.firstOrNull { it.transportadora == AzulCargo.TRANSPORTADORA },
+                    naLista = todos.filter { it.transportadora != AzulCargo.TRANSPORTADORA },
+                )
+            }
             codigo.startsWith("http", ignoreCase = true) ->
-                throw ConsultaException("Ainda não reconheço esse link. Cole código da Shopee ou dos Correios, ou link da Samsung.")
+                throw ConsultaException(
+                    "Ainda não reconheço esse link. Cole código da Shopee ou dos Correios, número do pedido da Azul Cargo ou link da Samsung.",
+                )
         }
         val existentes = dao.todos()
-        if (existentes.any { it.codigo == codigo || (chave != null && it.chave == chave) }) {
+        // O mesmo número pode existir como Samsung e como Azul: duplicado é mesmo código na mesma transportadora.
+        if (existentes.any { (it.codigo == codigo && it.transportadora == novo.transportadora) || (chave != null && it.chave == chave) }) {
             throw ConsultaException("Essa encomenda já está na lista.")
         }
         val id = dao.inserir(novo)
@@ -170,6 +187,21 @@ class PacotesRepository(
                         apelido = n.apelido.ifBlank { r.produto ?: "" },
                     )
                 }
+                p.transportadora == AzulCargo.TRANSPORTADORA -> {
+                    val r = AzulCargo.consultar(p.codigo)
+                    if (r.eventos.isEmpty()) {
+                        n = n.copy(erro = "Ainda sem informação na Azul Cargo.", consultadoEm = agora())
+                        dao.atualizar(n)
+                        return n
+                    }
+                    eventos = r.eventos
+                    n = n.copy(
+                        // Os eventos sem hora podem ficar abaixo dos com hora: procura em todos.
+                        finalizado = r.eventos.any { AzulCargo.entregue(it.descricao) },
+                        link = AzulCargo.pagina(p.codigo),
+                        apelido = n.apelido.ifBlank { r.awb?.let { "AWB $it" } ?: "" },
+                    )
+                }
                 p.transportadora == Lojas.CORREIOS -> {
                     val lista = Correios.consultar(p.codigo)
                     if (lista.isEmpty()) {
@@ -203,7 +235,7 @@ class PacotesRepository(
             n = n.copy(ultimoEvento = eventos.firstOrNull()?.descricao, ultimoEventoEm = eventos.firstOrNull()?.quando)
             dao.salvarComEventos(
                 n,
-                eventos.mapIndexed { i, e -> EventoEntity(pacoteId = n.id, posicao = i, quando = e.quando, descricao = e.descricao) },
+                eventos.mapIndexed { i, e -> EventoEntity(pacoteId = n.id, posicao = i, quando = e.quando, descricao = e.descricao, semHora = e.semHora) },
             )
         }
         return n
@@ -218,3 +250,11 @@ class PacotesRepository(
     /** Mesma chave do PC: minuto + descrição. */
     private fun chaveEvento(e: EventoEntity) = "${e.quando / 60_000}|${e.descricao.trim()}"
 }
+
+/** O número serve para mais de uma opção: a tela pergunta qual (o EscolherTransportadora do PC). */
+class EscolherTransportadora(
+    val codigo: String,
+    /** O mesmo número já cadastrado como Azul Cargo (aí a opção só mostra). */
+    val azul: PacoteEntity?,
+    val naLista: List<PacoteEntity>,
+) : Exception("Esse número é de qual opção?")

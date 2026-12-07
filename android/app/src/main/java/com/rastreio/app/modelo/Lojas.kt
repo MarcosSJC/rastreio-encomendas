@@ -19,6 +19,7 @@ object Lojas {
         "AliExpress" to Selo(Color(0xFFE62E04), Color.White, "A"),
         "Amazon" to Selo(Color(0xFF232F3E), Color(0xFFFF9900), "a"),
         "Ultrafarma" to Selo(Color(0xFF004B9B), Color(0xFFFFD100), "U"),
+        "Azul Cargo" to Selo(Color(0xFF0B3C8C), Color.White, "AZ"),
     )
 
     /** Site de cada loja, de onde vem o ícone dela (ver Icones). */
@@ -31,6 +32,7 @@ object Lojas {
         "AliExpress" to "aliexpress.com",
         "Amazon" to "amazon.com.br",
         "Ultrafarma" to "ultrafarma.com.br",
+        "Azul Cargo" to "app.azullogistica.com.br",
     )
 
     /** Nome da loja como está em [sites] (ou null se não tem site conhecido). */
