@@ -32,7 +32,8 @@ internal sealed class MainForm : Form
 
   /// <summary>Opções de "Atualizar a cada" (minutos).</summary>
   private static readonly (int Minutos, string Texto)[] Intervalos =
-    { (15, "15 minutos"), (30, "30 minutos"), (60, "1 hora"), (120, "2 horas"), (180, "3 horas"), (360, "6 horas"), (720, "12 horas") };
+    {
+      (10, "10 minutos"), (20, "20 minutos"), (30, "30 minutos"), (40, "40 minutos"), (50, "50 minutos"), (60, "1 hora"), (120, "2 horas"), (180, "3 horas"), (360, "6 horas"), (720, "12 horas") };
 
   private readonly NotifyIcon _bandeja = new ();
   private readonly Button _conectarMl = new ();
@@ -680,7 +681,15 @@ internal sealed class MainForm : Form
     foreach (var (_, texto) in Intervalos)
       _intervalo.Items.Add (texto);
     var atual = Array.FindIndex (Intervalos, i => i.Minutos == _config.IntervaloMinutos);
-    _intervalo.SelectedIndex = atual >= 0 ? atual : 2;
+    if (atual < 0)
+    {
+      // Opção que não existe mais (ex.: 15 minutos): fica a mais próxima.
+      atual = Array.IndexOf (Intervalos, Intervalos.MinBy (i => Math.Abs (i.Minutos - _config.IntervaloMinutos)));
+      _config.IntervaloMinutos = Intervalos[atual].Minutos;
+      _config.Salvar ();
+      _timer.Interval = _config.IntervaloMinutos * 60 * 1000;
+    }
+    _intervalo.SelectedIndex = atual;
     _intervalo.SelectedIndexChanged += (_, _) =>
     {
       _config.IntervaloMinutos = Intervalos[_intervalo.SelectedIndex].Minutos;
