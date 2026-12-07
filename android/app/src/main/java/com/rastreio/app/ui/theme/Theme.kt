@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -154,7 +155,9 @@ fun RastreioTheme(tema: Tema = Tema.SISTEMA, coresDoSistema: Boolean = false, co
         )
     }
     MaterialTheme(colorScheme = esquema, typography = Typography()) {
-        CompositionLocalProvider(LocalCoresExtras provides extras) {
+        // Telas com fundo transparente (o degradê) herdam esta cor de texto; sem ela o texto
+        // solto saía preto no modo escuro.
+        CompositionLocalProvider(LocalCoresExtras provides extras, LocalContentColor provides esquema.onBackground) {
             Box(Modifier.fillMaxSize().background(extras.fundo)) { content() }
         }
     }

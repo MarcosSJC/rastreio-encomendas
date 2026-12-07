@@ -95,8 +95,11 @@ class PreviasTest {
 
     @Test fun listaEscura() = lista(Tema.ESCURO, "2-lista-escura.png")
 
-    @Test
-    fun detalhe() {
+    @Test fun detalhe() = detalhe(Tema.CLARO, "3-detalhe.png")
+
+    @Test fun detalheEscuro() = detalhe(Tema.ESCURO, "4-detalhe-escuro.png")
+
+    private fun detalhe(tema: Tema, arquivo: String) {
         val eventos = listOf(
             "Chegada unidade entregadora - GRU Guarulhos SP" to t(6, 9, 12),
             "Em transferência" to t(5, 22, 3),
@@ -106,10 +109,10 @@ class PreviasTest {
             "Pedido aprovado" to t(2, 10, 31),
         ).mapIndexed { i, (d, q) -> EventoEntity(id = i + 1L, pacoteId = 1, posicao = i, quando = q, descricao = d) }
         compose.setContent {
-            RastreioTheme(tema = Tema.CLARO) {
+            RastreioTheme(tema = tema) {
                 DetalheConteudo(galaxy, eventos, false, SnackbarHostState(), {}, {}, {}, {}, {}, {}, {}, {})
             }
         }
-        compose.onRoot().captureRoboImage("build/previas/3-detalhe.png")
+        compose.onRoot().captureRoboImage("build/previas/$arquivo")
     }
 }

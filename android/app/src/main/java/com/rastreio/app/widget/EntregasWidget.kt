@@ -33,7 +33,16 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import com.rastreio.app.MainActivity
+import com.rastreio.app.R
+import com.rastreio.app.ui.comum.Formatos
+import com.rastreio.app.work.AtualizacaoWorker
 import com.rastreio.app.RastreioApp
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.Etapa
@@ -50,7 +59,9 @@ class EntregasWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as RastreioApp
         val lista = proximas(app.container.pacotes.observarTodos().first())
-        provideContent { Conteudo(context, lista) }
+        val atualizadoEm = app.container.config.atual().atualizadoEm
+        val atualizando = AtualizacaoWorker.rodandoAgora(context)
+        provideContent { Conteudo(context, lista, atualizadoEm, atualizando) }
     }
 
     companion object {
@@ -81,7 +92,7 @@ class EntregasWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Conteudo(context: Context, lista: List<PacoteEntity>) {
+    private fun Conteudo(context: Context, lista: List<PacoteEntity>, atualizadoEm: Long, atualizando: Boolean) {
         val abrirApp = Intent(context, MainActivity::class.java)
         Column(
             GlanceModifier.fillMaxSize().background(FUNDO).cornerRadius(20.dp).padding(12.dp),
@@ -99,7 +110,29 @@ class EntregasWidget : GlanceAppWidget() {
                     lista.size.toString(),
                     style = TextStyle(color = ColorProvider(CIANO), fontSize = 15.sp, fontWeight = FontWeight.Bold),
                 )
+                Spacer(GlanceModifier.width(10.dp))
+                // Seta circular: atualiza na hora.
+                Box(
+                    GlanceModifier.size(32.dp).background(CARTAO).cornerRadius(16.dp)
+                        .clickable(actionRunCallback<AtualizarAgora>()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        ImageProvider(R.drawable.ic_widget_atualizar),
+                        contentDescription = "Atualizar agora",
+                        colorFilter = ColorFilter.tint(ColorProvider(if (atualizando) SECUNDARIO else CIANO)),
+                        modifier = GlanceModifier.size(18.dp),
+                    )
+                }
             }
+            Text(
+                when {
+                    atualizando -> "Atualizando…"
+                    atualizadoEm > 0 -> "Atualizado ${Formatos.curto(atualizadoEm)}"
+                    else -> ""
+                },
+                style = TextStyle(color = ColorProvider(SECUNDARIO), fontSize = 11.sp),
+            )
             Spacer(GlanceModifier.height(8.dp))
             if (lista.isEmpty()) {
                 Text(
@@ -150,6 +183,14 @@ class EntregasWidget : GlanceAppWidget() {
                 }
             }
         }
+    }
+}
+
+/** Toque na seta: pede a atualização e mostra "Atualizando…" até terminar. */
+class AtualizarAgora : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        AtualizacaoWorker.rodarAgora(context)
+        EntregasWidget.atualizar(context)
     }
 }
 

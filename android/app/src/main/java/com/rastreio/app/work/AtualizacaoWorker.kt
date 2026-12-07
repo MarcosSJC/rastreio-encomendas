@@ -11,7 +11,12 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.rastreio.app.RastreioApp
+import androidx.work.WorkInfo
+import com.rastreio.app.widget.EntregasWidget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /** Atualiza as encomendas no intervalo escolhido em "Atualizar a cada", mesmo com o app fechado. */
@@ -23,6 +28,14 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
         throw e
     } catch (_: Exception) {
         Result.retry()
+    } finally {
+        // Tira o "Atualizando…" do widget mesmo quando nada mudou na lista. Espera um pouco: aqui o
+        // trabalho ainda consta como "rodando".
+        val app = applicationContext as RastreioApp
+        app.escopo.launch {
+            delay(1_500)
+            runCatching { EntregasWidget.atualizar(app) }
+        }
     }
 
     companion object {
@@ -43,5 +56,10 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
             val req = OneTimeWorkRequestBuilder<AtualizacaoWorker>().setConstraints(comInternet).build()
             WorkManager.getInstance(context).enqueueUniqueWork(AGORA, ExistingWorkPolicy.REPLACE, req)
         }
+
+        /** Há uma atualização pedida agora na fila ou rodando (para o widget mostrar "Atualizando…"). */
+        suspend fun rodandoAgora(context: Context): Boolean =
+            WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(AGORA).first()
+                .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
     }
 }
