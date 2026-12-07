@@ -1,6 +1,9 @@
 package com.rastreio.app.work
 
 import android.content.Context
+import android.os.Build
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.workDataOf
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -22,7 +25,10 @@ import java.util.concurrent.TimeUnit
 /** Atualiza as encomendas no intervalo escolhido em "Atualizar a cada", mesmo com o app fechado. */
 class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        (applicationContext as RastreioApp).container.pacotes.atualizarTudo()
+        val c = (applicationContext as RastreioApp).container
+        // O alarme e o periódico podem cair juntos: se acabou de atualizar, não consulta tudo de novo.
+        val recente = System.currentTimeMillis() - c.config.atual().atualizadoEm < RECENTE
+        if (inputData.getBoolean(FORCAR, false) || !recente) c.pacotes.atualizarTudo()
         Result.success()
     } catch (e: CancellationException) {
         throw e
@@ -41,6 +47,9 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
     companion object {
         private const val PERIODICO = "atualizacao-periodica"
         private const val AGORA = "atualizacao-agora"
+        private const val ALARME = "atualizacao-alarme"
+        private const val FORCAR = "forcar"
+        private const val RECENTE = 5 * 60_000L
 
         private val comInternet = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -53,8 +62,17 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         fun rodarAgora(context: Context) {
-            val req = OneTimeWorkRequestBuilder<AtualizacaoWorker>().setConstraints(comInternet).build()
+            val req = OneTimeWorkRequestBuilder<AtualizacaoWorker>().setConstraints(comInternet)
+                .setInputData(workDataOf(FORCAR to true)).build()
             WorkManager.getInstance(context).enqueueUniqueWork(AGORA, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** Disparado pelo [AtualizacaoAlarme]; urgente no Android 12+ para rodar mesmo em Doze. */
+        fun rodarPeloAlarme(context: Context) {
+            val req = OneTimeWorkRequestBuilder<AtualizacaoWorker>().setConstraints(comInternet).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }.build()
+            WorkManager.getInstance(context).enqueueUniqueWork(ALARME, ExistingWorkPolicy.KEEP, req)
         }
 
         /** Há uma atualização pedida agora na fila ou rodando (para o widget mostrar "Atualizando…"). */

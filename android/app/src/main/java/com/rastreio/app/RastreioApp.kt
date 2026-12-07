@@ -31,6 +31,11 @@ class RastreioApp : Application() {
             container.config.config.map { it.intervaloMinutos }.distinctUntilChanged()
                 .collect { AtualizacaoWorker.agendar(this@RastreioApp, it) }
         }
+        // Alarme da próxima atualização (o periódico do WorkManager atrasa com o celular parado em Doze).
+        escopo.launch {
+            container.config.config.map { it.atualizadoEm to it.intervaloMinutos }.distinctUntilChanged()
+                .collect { com.rastreio.app.work.AtualizacaoAlarme.agendar(this@RastreioApp, container.config.atual()) }
+        }
         // Lembretes de retirada: reagenda o alarme quando os horários ou a conexão da portaria mudam.
         escopo.launch {
             container.config.config

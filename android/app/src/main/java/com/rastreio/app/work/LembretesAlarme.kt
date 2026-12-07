@@ -85,6 +85,7 @@ class ReagendarReceiver : BroadcastReceiver() {
         app.escopo.launch {
             try {
                 LembretesAlarme.agendar(app, app.container.config.atual())
+                AtualizacaoAlarme.agendar(app, app.container.config.atual())
             } finally {
                 fim.finish()
             }

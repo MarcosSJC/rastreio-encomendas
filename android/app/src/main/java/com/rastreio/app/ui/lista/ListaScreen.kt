@@ -13,6 +13,10 @@ import androidx.compose.material3.ButtonDefaults
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.first
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -128,6 +132,16 @@ fun ListaScreen(
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) { vm.mensagens.collect { snackbar.showSnackbar(it) } }
+
+    // Voltou para o app e a última atualização já passou do intervalo (o Android atrasou com a tela apagada):
+    // atualiza na hora em vez de mostrar dados velhos.
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ciclo) {
+        ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val c = vm.estado.first { it.carregado }.config
+            if (System.currentTimeMillis() - c.atualizadoEm >= c.intervaloMinutos.coerceAtLeast(15) * 60_000L) vm.atualizar()
+        }
+    }
 
     // Android 13+: pede para mostrar notificações.
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
