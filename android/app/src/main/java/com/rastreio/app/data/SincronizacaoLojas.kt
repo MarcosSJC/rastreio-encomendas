@@ -53,6 +53,24 @@ class SincronizacaoLojas(
         if (c.conectada(Loja.ULTRAFARMA)) loja(Loja.ULTRAFARMA) { ultrafarma(c) }
     }
 
+    /** A loja de onde vem uma compra de conta (para o Atualizar do detalhe ler só ela). */
+    fun lojaDe(p: PacoteEntity): Loja? = Loja.entries.firstOrNull { it != Loja.PORTARIA && daLoja(it, p) }
+        ?: if (p.transportadora == Lojas.SAMSUNG && p.chave == null) Loja.SAMSUNG else null
+
+    /** Lê só uma loja (Atualizar dentro de uma compra dela). */
+    suspend fun so(loja: Loja, c: Config) {
+        if (!c.conectada(loja)) return
+        when (loja) {
+            Loja.PORTARIA -> loja(loja) { portaria(c) }
+            Loja.SHOPEE -> loja(loja) { shopee(c) }
+            Loja.SAMSUNG -> loja(loja) { samsung(c) }
+            Loja.MERCADO_LIVRE -> loja(loja) { mercadoLivre(c) }
+            Loja.RASTREAE -> loja(loja) { rastreae(c) }
+            Loja.AMAZON -> loja(loja) { amazon(c) }
+            Loja.ULTRAFARMA -> loja(loja) { ultrafarma(c) }
+        }
+    }
+
     /** Lê uma loja; se der erro, marca as compras dela que ainda estão em andamento. */
     private suspend fun loja(loja: Loja, bloco: suspend () -> Unit) {
         try {

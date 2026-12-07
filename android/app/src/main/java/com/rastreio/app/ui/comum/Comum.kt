@@ -1,6 +1,15 @@
 package com.rastreio.app.ui.comum
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.rastreio.app.data.Icones
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,9 +32,24 @@ import com.rastreio.app.ui.theme.LocalCoresExtras
 @Composable
 fun appContainer(): AppContainer = (LocalContext.current.applicationContext as RastreioApp).container
 
-/** Selo da loja: quadrado arredondado nas cores da marca, com a sigla. */
+/** Selo da loja: o ícone dela (quando já baixado) ou um quadrado nas cores da marca, com a sigla. */
 @Composable
 fun Selo(loja: String, modifier: Modifier = Modifier, tamanho: Dp = 40.dp) {
+    val icones by Icones.imagens.collectAsState()
+    val icone = Lojas.chave(loja)?.let { icones[it] }
+    if (icone != null) {
+        val imagem = remember(icone) { icone.asImageBitmap() }
+        Image(
+            imagem,
+            contentDescription = loja,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+                .size(tamanho)
+                .clip(RoundedCornerShape(tamanho / 4))
+                .background(Color.White),
+        )
+        return
+    }
     val selo = Lojas.selo(loja)
     Box(
         modifier = modifier

@@ -30,6 +30,11 @@ class RastreioApp : Application() {
             container.config.config.map { it.intervaloMinutos }.distinctUntilChanged()
                 .collect { AtualizacaoWorker.agendar(this@RastreioApp, it) }
         }
+        // Ícones das lojas: lê os guardados e baixa os que faltam (uma vez só); depois redesenha o widget.
+        escopo.launch {
+            runCatching { com.rastreio.app.data.Icones.preparar(this@RastreioApp) }
+            runCatching { EntregasWidget.atualizar(this@RastreioApp) }
+        }
         // O widget acompanha a lista: qualquer mudança (atualização, arquivar, excluir) redesenha.
         escopo.launch {
             container.pacotes.observarTodos()

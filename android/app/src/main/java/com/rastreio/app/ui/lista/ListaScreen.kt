@@ -434,7 +434,8 @@ private fun CartaoPacote(
                     )
                     val detalhes = listOfNotNull(
                         Formatos.previsao(p).takeIf { it.isNotEmpty() }?.let { "Previsão $it" },
-                        p.ultimoEventoEm?.let { "Atualizado ${Formatos.curto(it)}" },
+                        // Hora em que o app consultou de fato (não a do último evento do histórico).
+                        (p.consultadoEm ?: p.ultimoEventoEm)?.let { "Atualizado ${Formatos.curto(it)}" },
                         p.dataCompra?.let { "Compra ${Formatos.data(it)}" },
                         Formatos.diasPassados(p).takeIf { it.isNotEmpty() },
                     )

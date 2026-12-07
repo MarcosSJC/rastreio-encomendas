@@ -36,6 +36,23 @@ object ShopeeConta {
 
     fun linkDoPedido(pedido: String) = "https://shopee.com.br/user/purchase/order/$pedido"
 
+    private fun caiuNoLogin(nav: Navegador): Boolean {
+        val caminho = nav.url?.path.orEmpty()
+        return caminho.contains("login", true) || caminho.contains("signup", true)
+    }
+
+    /**
+     * A resposta sem pedidos é de quem não está logado: erro 19 da API ou sem o cookie SPC_U com o número
+     * da conta (o site põe "-" ou apaga quando sai).
+     */
+    private fun semLogin(resposta: String): Boolean {
+        val erro = runCatching { (caminho(Json.parseToJsonElement(resposta), "error") as? JsonPrimitive)?.content }.getOrNull()
+        if (erro == "19") return true
+        val cookies = android.webkit.CookieManager.getInstance().getCookie("https://shopee.com.br").orEmpty()
+        val usuario = Regex("(?:^|;\\s*)SPC_U=([^;]*)").find(cookies)?.groupValues?.get(1)
+        return usuario.isNullOrBlank() || usuario == "-"
+    }
+
     private fun nasCompras(nav: Navegador): Boolean {
         val u = nav.url ?: return false
         return u.host.orEmpty().endsWith("shopee.com.br", true) && u.path.orEmpty().startsWith("/user/purchase", true)
@@ -47,13 +64,21 @@ object ShopeeConta {
      */
     suspend fun lerCompras(nav: Navegador, pular: (String) -> Boolean): List<CompraShopee>? {
         val lista = capturar(nav, PAGINA_COMPRAS, API_LISTA)
-        if (nav.url != null && !nasCompras(nav)) return null
+        if (nav.url != null && !nasCompras(nav)) {
+            // Só a página de login quer dizer que o login acabou. A Shopee também manda leituras automáticas
+            // para uma verificação anti-robô (/verify/…): aí o login continua valendo, só tenta de novo depois.
+            if (caiuNoLogin(nav)) return null
+            Navegador.erro("A Shopee pediu uma verificação agora — tento de novo na próxima atualização.")
+        }
         if (lista == null) {
             if (!nav.temCaptura) throw ConsultaException("Atualize o \"Android System WebView\" na Play Store para ler as compras da Shopee.")
             Navegador.naoRespondeu("A Shopee")
         }
-        // Sem login a API responde, mas sem a lista de pedidos.
-        if (!lista.contains("order_or_checkout_data")) return null
+        if (!lista.contains("order_or_checkout_data")) {
+            // Sem login a API responde, mas sem a lista de pedidos. Outra recusa (limite de acessos) é passageira.
+            if (semLogin(lista)) return null
+            Navegador.erro("A Shopee não mostrou as compras agora — tento de novo na próxima atualização.")
+        }
 
         // Pedidos da primeira página de "Minhas compras" (os mais recentes).
         val pedidos = mutableListOf<String>()

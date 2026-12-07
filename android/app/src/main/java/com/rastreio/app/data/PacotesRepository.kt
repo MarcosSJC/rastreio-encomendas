@@ -70,12 +70,16 @@ class PacotesRepository(
     /** Consulta uma encomenda só (botão Atualizar do detalhe). */
     suspend fun atualizarUma(id: Long) {
         val p = dao.get(id) ?: return
-        // Compra de uma conta (Mercado Livre, Amazon…): a atualização é a da loja inteira.
-        if (lojas.daConta(p)) {
-            atualizarTudo()
-            return
+        trava.withLock {
+            // Compra de uma conta (Mercado Livre, Amazon…): lê só a página dessa loja, que traz as
+            // compras dela de uma vez. As outras lojas e encomendas ficam como estão.
+            if (lojas.daConta(p)) {
+                val loja = lojas.lojaDe(p) ?: return@withLock
+                lojas.so(loja, config.atual())
+            } else {
+                consultar(p)
+            }
         }
-        trava.withLock { consultar(p) }
     }
 
     /**

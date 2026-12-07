@@ -21,6 +21,21 @@ object Lojas {
         "Ultrafarma" to Selo(Color(0xFF004B9B), Color(0xFFFFD100), "U"),
     )
 
+    /** Site de cada loja, de onde vem o ícone dela (ver Icones). */
+    val sites = mapOf(
+        SHOPEE to "shopee.com.br",
+        "Mercado Livre" to "mercadolivre.com.br",
+        "Rastreaê" to "rastreae.com.br",
+        SAMSUNG to "samsung.com",
+        CORREIOS to "correios.com.br",
+        "AliExpress" to "aliexpress.com",
+        "Amazon" to "amazon.com.br",
+        "Ultrafarma" to "ultrafarma.com.br",
+    )
+
+    /** Nome da loja como está em [sites] (ou null se não tem site conhecido). */
+    fun chave(loja: String): String? = sites.keys.firstOrNull { it.equals(loja, ignoreCase = true) }
+
     fun selo(loja: String): Selo = selos.entries.firstOrNull { it.key.equals(loja, ignoreCase = true) }?.value
         ?: Selo(Color(0xFF6200EE), Color.White, loja.take(1).uppercase().ifEmpty { "?" })
 }

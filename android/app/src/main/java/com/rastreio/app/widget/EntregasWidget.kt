@@ -20,6 +20,8 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
+import androidx.glance.layout.ContentScale
+import com.rastreio.app.data.Icones
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -162,11 +164,21 @@ class EntregasWidget : GlanceAppWidget() {
                     .clickable(actionStartActivity(abrir)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    GlanceModifier.size(28.dp).background(selo.fundo).cornerRadius(8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(selo.sigla, style = TextStyle(color = ColorProvider(selo.texto), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                val icone = Icones.icone(p.transportadora)
+                if (icone != null) {
+                    Image(
+                        ImageProvider(icone),
+                        contentDescription = p.transportadora,
+                        contentScale = ContentScale.Fit,
+                        modifier = GlanceModifier.size(28.dp).background(Color.White).cornerRadius(8.dp),
+                    )
+                } else {
+                    Box(
+                        GlanceModifier.size(28.dp).background(selo.fundo).cornerRadius(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(selo.sigla, style = TextStyle(color = ColorProvider(selo.texto), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                    }
                 }
                 Spacer(GlanceModifier.width(10.dp))
                 Column(GlanceModifier.defaultWeight()) {

@@ -60,7 +60,7 @@ val PacoteEntity.etapa: Etapa
             Regex("saiu para entrega|em rota|out for delivery|a caminho do (seu )?endereço").containsMatchIn(t) -> Etapa.SAIU
             Regex("retirada|retirar|disponível para|aguardando retirada").containsMatchIn(t) -> Etapa.RETIRAR
             ultimoEvento == null -> Etapa.CONSULTANDO
-            Regex("faturad|separa|preparand|aprovad|confirmad|pagamento|pedido (feito|realizado|recebido)|aguardando (envio|postagem)|nota fiscal")
+            Regex("faturad|separa|prepara[nç]|aprovad|confirmad|pagamento|pedido (feito|realizado|recebido)|aguardando (envio|postagem)|nota fiscal")
                 .containsMatchIn(t) -> Etapa.PREPARANDO
             else -> Etapa.TRANSITO
         }
