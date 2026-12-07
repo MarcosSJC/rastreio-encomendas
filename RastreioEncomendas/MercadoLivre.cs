@@ -46,6 +46,8 @@ internal static class MercadoLivre
       if (!url.Host.StartsWith ("myaccount.", StringComparison.OrdinalIgnoreCase)
           || !url.AbsolutePath.Contains ("my_purchases", StringComparison.OrdinalIgnoreCase))
         return null; // caiu na tela de login
+      // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app).
+      await ConexaoForm.GuardarSessaoAsync (web.CookieManager, url);
 
       var json = await web.ExecuteScriptAsync (
           "(() => { const e = document.getElementById('__NORDIC_RENDERING_CTX__'); return e ? e.textContent : null; })()");

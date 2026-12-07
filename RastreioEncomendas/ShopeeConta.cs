@@ -43,6 +43,8 @@ internal static class ShopeeConta
         return null;
       if (lista is null)
         throw new HttpRequestException ("A Shopee não respondeu.");
+      // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app).
+      await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri (web.Source));
 
       // Pedidos da primeira página de "Minhas compras" (os mais recentes).
       var pedidos = new List<string> ();

@@ -69,6 +69,7 @@ internal sealed class MercadoLivreForm : Form
     if (Conectado)
       return;
     Conectado = true;
+    _ = ConexaoForm.GuardarSessaoAsync (_web.CoreWebView2.CookieManager, _web.Source);
     _aviso.Text = "✔ Conectado! Buscando suas compras…";
     _aviso.BackColor = Theme.SecondaryDark;
     // Login detectado: fecha sozinha depois de um instante (dá para ver a confirmação).

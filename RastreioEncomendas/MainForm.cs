@@ -846,7 +846,7 @@ internal sealed class MainForm : Form
     _acaoConectar[_conectarShopee] = async () =>
     {
       bool conectou;
-      using (var f = new ConexaoForm (Icon, "Shopee", ShopeeConta.PaginaCompras, ShopeeConta.NasCompras))
+      using (var f = new ConexaoForm (Icon, "Shopee", ShopeeConta.PaginaCompras, ShopeeConta.NasCompras) { ManterSessao = true })
       {
         f.ShowDialog (this);
         conectou = f.Conectado;
