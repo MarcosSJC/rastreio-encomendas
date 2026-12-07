@@ -71,7 +71,10 @@ import com.rastreio.app.modelo.icone
 import com.rastreio.app.modelo.nome
 import com.rastreio.app.modelo.podeArquivar
 import com.rastreio.app.modelo.textoStatus
+import com.rastreio.app.ui.comum.AcoesPacote
+import com.rastreio.app.ui.comum.DialogoRenomear
 import com.rastreio.app.ui.comum.Formatos
+import com.rastreio.app.ui.comum.ItensDoPacote
 import com.rastreio.app.ui.comum.Selo
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
@@ -134,19 +137,7 @@ fun DetalheScreen(id: Long, aoVoltar: () -> Unit) {
     )
 
     if (renomear) {
-        var texto by rememberSaveable { mutableStateOf(pacote?.apelido.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { renomear = false },
-            title = { Text("Apelido") },
-            text = { OutlinedTextField(value = texto, onValueChange = { texto = it }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = {
-                    renomear = false
-                    escopo.launch { c.pacotes.renomear(id, texto) }
-                }) { Text("Salvar") }
-            },
-            dismissButton = { TextButton(onClick = { renomear = false }) { Text("Cancelar") } },
-        )
+        DialogoRenomear(pacote?.apelido.orEmpty(), { escopo.launch { c.pacotes.renomear(id, it) } }, { renomear = false })
     }
     if (excluir) {
         AlertDialog(
@@ -206,25 +197,12 @@ fun DetalheConteudo(
                         val p = pacote
                         DropdownMenu(expanded = menu && p != null, onDismissRequest = { menu = false }) {
                             if (p == null) return@DropdownMenu
-                            DropdownMenuItem(text = { Text("Copiar código") }, onClick = { menu = false; aoCopiar(p.codigo) })
-                            DropdownMenuItem(text = { Text("Compartilhar") }, onClick = { menu = false; aoCompartilhar(p) })
-                            p.link?.let { link ->
-                                DropdownMenuItem(text = { Text("Abrir página do pedido") }, onClick = { menu = false; aoAbrirLink(link) })
-                            }
-                            p.linkRastreio?.let { link ->
-                                DropdownMenuItem(text = { Text("Rastrear na transportadora") }, onClick = { menu = false; aoAbrirLink(link) })
-                            }
-                            p.rastreio?.let { codigo ->
-                                DropdownMenuItem(text = { Text("Copiar código da transportadora ($codigo)") }, onClick = { menu = false; aoCopiar(codigo) })
-                            }
-                            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menu = false; aoRenomear() })
-                            val pode = p.arquivado || p.podeArquivar
-                            DropdownMenuItem(
-                                text = { Text(if (p.arquivado) "Desarquivar" else if (pode) "Arquivar" else "Arquivar — só entregues ou faturados") },
-                                enabled = pode,
-                                onClick = { menu = false; aoArquivar(p) },
+                            // Os mesmos itens do apertar e segurar na lista.
+                            ItensDoPacote(
+                                p,
+                                AcoesPacote(aoCopiar, aoCompartilhar, aoAbrirLink, { aoRenomear() }, aoArquivar, { aoExcluir() }),
+                                fechar = { menu = false },
                             )
-                            DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; aoExcluir() })
                         }
                     }
                 },

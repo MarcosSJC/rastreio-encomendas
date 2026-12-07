@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -36,6 +37,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
@@ -92,7 +98,11 @@ import com.rastreio.app.modelo.icone
 import com.rastreio.app.modelo.nome
 import com.rastreio.app.modelo.podeArquivar
 import com.rastreio.app.modelo.textoStatus
+import com.rastreio.app.ui.comum.AcoesPacote
+import com.rastreio.app.ui.comum.DialogoRenomear
 import com.rastreio.app.ui.comum.Formatos
+import com.rastreio.app.ui.comum.ItensDoPacote
+import com.rastreio.app.ui.comum.acoesDoPacote
 import com.rastreio.app.ui.comum.Selo
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
@@ -149,7 +159,19 @@ fun ListaConteudo(
 ) {
     var menu by remember { mutableStateOf(false) }
     var menuOrdem by remember { mutableStateOf(false) }
-    var excluindo by remember { mutableStateOf<PacoteEntity?>(null) }
+    var excluindo by remember { mutableStateOf<List<PacoteEntity>?>(null) }
+    var renomeando by remember { mutableStateOf<PacoteEntity?>(null) }
+    // Apertar e segurar: marca a encomenda (abre as caixas em todas) e mostra o menu ⋮ do detalhe.
+    var marcados by remember { mutableStateOf(emptySet<Long>()) }
+    val selecionados = estado.visiveis.filter { it.id in marcados }
+    val selecionando = selecionados.isNotEmpty()
+    BackHandler(enabled = selecionando) { marcados = emptySet() }
+    val acoes = acoesDoPacote(
+        snackbar,
+        renomear = { renomeando = it },
+        arquivar = { vm.arquivar(listOf(it), !it.arquivado); marcados = emptySet() },
+        excluir = { excluindo = listOf(it) },
+    )
 
     val listState = rememberLazyListState()
     val fabAberto by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -157,7 +179,16 @@ fun ListaConteudo(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            if (selecionando) {
+                BarraDeSelecao(
+                    selecionados,
+                    todos = estado.visiveis,
+                    aoCancelar = { marcados = emptySet() },
+                    aoMarcarTodos = { marcados = estado.visiveis.map { it.id }.toSet() },
+                    aoArquivar = { arquivar -> vm.arquivar(selecionados, arquivar); marcados = emptySet() },
+                    aoExcluir = { excluindo = selecionados },
+                )
+            } else TopAppBar(
                 title = { Text(if (estado.filtros.mostrarArquivados) "📁 Arquivadas" else "Minhas encomendas", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = coresDaBarra(),
                 actions = {
@@ -207,7 +238,7 @@ fun ListaConteudo(
             )
         },
         floatingActionButton = {
-            if (!estado.filtros.mostrarArquivados) {
+            if (!estado.filtros.mostrarArquivados && !selecionando) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SmallFloatingActionButton(onClick = aoEscanear) {
                         Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Escanear etiqueta")
@@ -259,9 +290,11 @@ fun ListaConteudo(
                     CartaoPacote(
                         p,
                         novidade = p.id in estado.novidades,
-                        aoAbrir = { aoAbrir(p.id) },
-                        aoArquivar = { vm.arquivar(listOf(p), !p.arquivado) },
-                        aoExcluir = { excluindo = p },
+                        aoAbrir = { if (selecionando) marcados = marcados.alternar(p.id) else aoAbrir(p.id) },
+                        acoes = acoes,
+                        selecionando = selecionando,
+                        marcado = p.id in marcados,
+                        aoMarcar = { marcados = marcados + p.id },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -269,14 +302,52 @@ fun ListaConteudo(
         }
     }
 
-    excluindo?.let { p ->
+    excluindo?.let { ps ->
         AlertDialog(
             onDismissRequest = { excluindo = null },
-            title = { Text("Excluir \"${p.nome}\" da lista?") },
-            confirmButton = { TextButton(onClick = { vm.excluir(p); excluindo = null }) { Text("Excluir") } },
+            title = { Text(if (ps.size == 1) "Excluir \"${ps[0].nome}\" da lista?" else "Excluir ${ps.size} compras da lista?") },
+            confirmButton = {
+                TextButton(onClick = { vm.excluir(ps); excluindo = null; marcados = marcados - ps.map { it.id }.toSet() }) { Text("Excluir") }
+            },
             dismissButton = { TextButton(onClick = { excluindo = null }) { Text("Cancelar") } },
         )
     }
+    renomeando?.let { p ->
+        DialogoRenomear(p.apelido, { vm.renomear(p, it) }, { renomeando = null })
+    }
+}
+
+private fun Set<Long>.alternar(id: Long) = if (id in this) this - id else this + id
+
+/** Barra no lugar da de cima enquanto há encomendas marcadas: quantas, marcar todas, arquivar e excluir. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BarraDeSelecao(
+    selecionados: List<PacoteEntity>,
+    todos: List<PacoteEntity>,
+    aoCancelar: () -> Unit,
+    aoMarcarTodos: () -> Unit,
+    aoArquivar: (Boolean) -> Unit,
+    aoExcluir: () -> Unit,
+) {
+    TopAppBar(
+        navigationIcon = { IconButton(onClick = aoCancelar) { Icon(Icons.Outlined.Close, contentDescription = "Cancelar seleção") } },
+        title = { Text(if (selecionados.size == 1) "1 selecionada" else "${selecionados.size} selecionadas") },
+        colors = coresDaBarra(),
+        actions = {
+            if (selecionados.size < todos.size) {
+                IconButton(onClick = aoMarcarTodos) { Icon(Icons.Outlined.SelectAll, contentDescription = "Selecionar todas") }
+            }
+            // Arquivar só quando todas as marcadas podem (entregues ou faturadas); desarquivar quando todas já estão.
+            when {
+                selecionados.all { it.arquivado } ->
+                    IconButton(onClick = { aoArquivar(false) }) { Icon(Icons.Outlined.Unarchive, contentDescription = "Desarquivar") }
+                selecionados.none { it.arquivado } && selecionados.all { it.podeArquivar } ->
+                    IconButton(onClick = { aoArquivar(true) }) { Icon(Icons.Outlined.Archive, contentDescription = "Arquivar") }
+            }
+            IconButton(onClick = aoExcluir) { Icon(Icons.Outlined.Delete, contentDescription = "Excluir") }
+        },
+    )
 }
 
 @Composable
@@ -382,9 +453,11 @@ private fun CartaoPacote(
     p: PacoteEntity,
     novidade: Boolean,
     aoAbrir: () -> Unit,
-    aoArquivar: () -> Unit,
-    aoExcluir: () -> Unit,
+    acoes: AcoesPacote,
     modifier: Modifier = Modifier,
+    selecionando: Boolean = false,
+    marcado: Boolean = false,
+    aoMarcar: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     val extras = LocalCoresExtras.current
@@ -397,7 +470,7 @@ private fun CartaoPacote(
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = aoAbrir, onLongClick = { menu = true }),
+                .combinedClickable(onClick = aoAbrir, onLongClick = { aoMarcar(); menu = true }),
         ) {
             val cor = corDaEtapa(p.etapa)
             // Faixa na cor da etapa, desenhada atrás da linha (sem medir o cartão duas vezes na rolagem).
@@ -407,6 +480,10 @@ private fun CartaoPacote(
                     .padding(start = 19.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.Top,
             ) {
+                if (selecionando) {
+                    // O toque no cartão é que marca/desmarca (a caixa só mostra).
+                    Checkbox(checked = marcado, onCheckedChange = null, modifier = Modifier.padding(top = 12.dp, end = 10.dp))
+                }
                 Selo(p.transportadora)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -456,13 +533,7 @@ private fun CartaoPacote(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            val pode = p.arquivado || p.podeArquivar
-            DropdownMenuItem(
-                text = { Text(if (p.arquivado) "Desarquivar" else if (pode) "Arquivar" else "Arquivar — só entregues ou faturados") },
-                enabled = pode,
-                onClick = { menu = false; aoArquivar() },
-            )
-            DropdownMenuItem(text = { Text("Excluir") }, onClick = { menu = false; aoExcluir() })
+            ItensDoPacote(p, acoes, fechar = { menu = false })
         }
     }
 }

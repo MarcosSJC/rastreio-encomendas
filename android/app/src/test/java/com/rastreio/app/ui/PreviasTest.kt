@@ -70,7 +70,8 @@ class PreviasTest {
         override fun ordenar(o: Ordem) {}
         override fun arquivar(ps: List<PacoteEntity>, arquivar: Boolean) {}
         override fun naoArquivarAgora(ps: List<PacoteEntity>) {}
-        override fun excluir(p: PacoteEntity) {}
+        override fun excluir(ps: List<PacoteEntity>) {}
+        override fun renomear(p: PacoteEntity, apelido: String) {}
     }
 
     private fun estado() = EstadoLista(

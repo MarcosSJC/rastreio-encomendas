@@ -54,7 +54,8 @@ interface AcoesLista {
     fun ordenar(o: Ordem)
     fun arquivar(ps: List<PacoteEntity>, arquivar: Boolean)
     fun naoArquivarAgora(ps: List<PacoteEntity>)
-    fun excluir(p: PacoteEntity)
+    fun excluir(ps: List<PacoteEntity>)
+    fun renomear(p: PacoteEntity, apelido: String)
 }
 
 class ListaViewModel(
@@ -147,7 +148,14 @@ class ListaViewModel(
 
     override fun naoArquivarAgora(ps: List<PacoteEntity>) = filtros.update { it.copy(semPerguntar = it.semPerguntar + ps.map { p -> p.id }) }
 
-    override fun excluir(p: PacoteEntity) {
-        viewModelScope.launch { pacotes.excluir(listOf(p.id)) }
+    override fun excluir(ps: List<PacoteEntity>) {
+        viewModelScope.launch {
+            pacotes.excluir(ps.map { it.id })
+            if (ps.size > 1) _mensagens.send("${ps.size} compras excluídas.")
+        }
+    }
+
+    override fun renomear(p: PacoteEntity, apelido: String) {
+        viewModelScope.launch { pacotes.renomear(p.id, apelido) }
     }
 }
