@@ -65,6 +65,9 @@ internal sealed class MainForm : Form
   private TableLayoutPanel? _topo;
   private readonly ComboBox _avisarDe = new ();
   private readonly Button _botaoTelegram = new ();
+  private readonly Button _botaoEmail = new ();
+  private readonly Button _botaoLimparAvisos = new ();
+  private readonly FlowLayoutPanel _acoesAvisos = new ();
   private readonly ListaView _avisosLista = new ();
   private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
   private bool _vendoAvisos;
@@ -710,12 +713,31 @@ internal sealed class MainForm : Form
     _topo!.Controls.Add (_rotuloAvisarDe, 1, 0);
     _topo.Controls.Add (_avisarDe, 2, 0);
     // Telegram: também só na tela de avisos.
-    _botaoTelegram.AutoSize = true;
-    _botaoTelegram.Padding = new Padding (12, 2, 12, 2);
-    _botaoTelegram.Font = new Font ("Segoe UI Semibold", 10f);
-    _botaoTelegram.Margin = new Padding (0, 0, 8, 0);
-    _botaoTelegram.Anchor = AnchorStyles.Right;
-    _botaoTelegram.Visible = false;
+    // Limpar, Telegram e e-mail: só na tela de avisos.
+    _acoesAvisos.AutoSize = true;
+    _acoesAvisos.WrapContents = false;
+    _acoesAvisos.BackColor = Color.Transparent;
+    _acoesAvisos.Margin = new Padding (0);
+    _acoesAvisos.Anchor = AnchorStyles.Right;
+    _acoesAvisos.Visible = false;
+    foreach (var b in new[] { _botaoLimparAvisos, _botaoTelegram, _botaoEmail })
+    {
+      b.AutoSize = true;
+      b.Padding = new Padding (12, 2, 12, 2);
+      b.Font = new Font ("Segoe UI Semibold", 10f);
+      b.Margin = new Padding (0, 0, 8, 0);
+      _acoesAvisos.Controls.Add (b);
+    }
+    _botaoLimparAvisos.Text = "🧹  Limpar avisos";
+    Theme.StyleOutlineButton (_botaoLimparAvisos);
+    _botaoLimparAvisos.Click += (_, _) => ExcluirAvisos (todos: true);
+    _botaoEmail.Click += (_, _) =>
+    {
+      using (var f = new EmailForm (Icon, _config))
+        f.ShowDialog (this);
+      AtualizarBotaoEmail ();
+    };
+    AtualizarBotaoEmail ();
     _botaoTelegram.Click += (_, _) =>
     {
       using (var f = new TelegramForm (Icon, _config))
@@ -723,7 +745,7 @@ internal sealed class MainForm : Form
       AtualizarBotaoTelegram ();
     };
     AtualizarBotaoTelegram ();
-    _topo.Controls.Add (_botaoTelegram, 3, 0);
+    _topo.Controls.Add (_acoesAvisos, 3, 0);
     raiz.Controls.Add (opcoes);
 
     // rodapé
@@ -741,7 +763,8 @@ internal sealed class MainForm : Form
     rodape.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     _status.AutoSize = true;
     _status.BackColor = Color.Transparent;
-    _status.ForeColor = Theme.Muted;
+    _status.ForeColor = Theme.PrimaryVariant;
+    _status.Font = new Font ("Segoe UI Semibold", 12f);
     _status.Anchor = AnchorStyles.Left;
     var conectarMl = _conectarMl;
     conectarMl.AutoSize = true;
@@ -1679,7 +1702,7 @@ internal sealed class MainForm : Form
     // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso.
     var antes = _pacotes.ToDictionary (p => p, p => (Chaves: p.Eventos.Select (ChaveEvento).ToHashSet (),
         Ultimo: p.Eventos.Count > 0 ? p.Eventos.Max (e => e.Quando) : DateTime.MinValue));
-    _status.Text = "Atualizando…";
+    _status.Text = "🔄  Atualizando…";
     // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
     if (_config.CproConectado)
       await SincronizarPortariaAsync ();
@@ -1701,7 +1724,7 @@ internal sealed class MainForm : Form
       await SincronizarUltrafarmaAsync ();
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
-    _status.Text = $"Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
+    _status.Text = $"✔  Atualizado às {DateTime.Now:HH:mm} · verifica de novo a cada {TextoIntervalo}";
     _atualizar.Enabled = true;
     _atualizando = false;
 
@@ -1761,6 +1784,8 @@ internal sealed class MainForm : Form
     _avisosSalvos.Add (new AvisoSalvo (DateTime.Now, titulo, texto, refs?.ToList ()));
     if (_config.TelegramAtivo && _config.TelegramChat != 0 && _config.TelegramToken.Length > 0)
       Telegram.Enfileirar (_config.TelegramToken, _config.TelegramChat, titulo + Environment.NewLine + texto);
+    if (Email.Ligado (_config))
+      Email.Enfileirar (_config, titulo, texto);
     Avisos.Salvar (_avisosSalvos);
     if (_vendoAvisos)
     {
@@ -1923,7 +1948,7 @@ internal sealed class MainForm : Form
       return;
     }
     _vendoAvisos = true;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = _botaoTelegram.Visible = true;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = _acoesAvisos.Visible = true;
     PreencherAvisos ();
     PosicionarPortaria ();
     _avisosLista.Visible = true;
@@ -1941,7 +1966,7 @@ internal sealed class MainForm : Form
   {
     _vendoAvisos = false;
     _avisosLista.Visible = false;
-    _rotuloAvisarDe.Visible = _avisarDe.Visible = _botaoTelegram.Visible = false;
+    _rotuloAvisarDe.Visible = _avisarDe.Visible = _acoesAvisos.Visible = false;
     AtualizarBotaoAvisos ();
     AtualizarBotaoPortaria ();
   }
@@ -1953,20 +1978,23 @@ internal sealed class MainForm : Form
     Theme.StyleOutlineButton (_botaoTelegram);
   }
 
+  private void AtualizarBotaoEmail ()
+  {
+    _botaoEmail.Text = Email.Ligado (_config) ? "✉  E-mail ✔" : "✉  E-mail";
+    Theme.StyleOutlineButton (_botaoEmail);
+  }
+
   private void AtualizarBotaoAvisos ()
   {
     if (_vendoAvisos)
     {
       _botaoAvisos.Text = _vendoPortaria ? "📬  Voltar à portaria" : "📦  Minhas encomendas";
-      Theme.StyleOutlineButton (_botaoAvisos);
+      Theme.StylePrimaryButton (_botaoAvisos);
       return;
     }
     var novos = _avisosSalvos.Count (a => a.Quando > _config.AvisosVistosAte);
     _botaoAvisos.Text = novos > 0 ? $"🔔  Avisos — {novos} novo{(novos == 1 ? "" : "s")}" : "🔔  Avisos";
-    if (novos > 0)
-      Theme.StylePrimaryButton (_botaoAvisos);
-    else
-      Theme.StyleOutlineButton (_botaoAvisos);
+    Theme.StylePrimaryButton (_botaoAvisos); // mesmo padrão da Portaria
   }
 
   private static string[] CelulasAviso (AvisoSalvo a) =>
@@ -1999,6 +2027,7 @@ internal sealed class MainForm : Form
     if (_avisosLista.Items.Count > 0)
       _avisosLista.Items[0].Focused = true;
     AjustarColunas ();
+    _botaoLimparAvisos.Enabled = _avisosSalvos.Count > 0;
     _status.Text = _avisosSalvos.Count == 0 ? "Nenhum aviso ainda — eles aparecem aqui assim que chegarem."
         : _filtrosAvisos.Count > 0 ? $"Filtro ativo — {_avisosLista.Items.Count} de {_avisosSalvos.Count} avisos."
         : $"{_avisosSalvos.Count} aviso{(_avisosSalvos.Count == 1 ? "" : "s")} guardado{(_avisosSalvos.Count == 1 ? "" : "s")}.";

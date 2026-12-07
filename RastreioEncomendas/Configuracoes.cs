@@ -64,6 +64,18 @@ internal sealed class Configuracoes
   /// <summary>Conversa para onde os avisos vão.</summary>
   public long TelegramChat { get; set; }
 
+  /// <summary>Mandar os avisos também por e-mail.</summary>
+  public bool EmailAtivo { get; set; }
+
+  /// <summary>Conta que envia (ex.: Gmail da própria pessoa).</summary>
+  public string EmailConta { get; set; } = "";
+
+  /// <summary>Para onde os avisos vão (vazio = a própria conta).</summary>
+  public string EmailPara { get; set; } = "";
+
+  /// <summary>Senha de app da conta, protegida pelo Windows (só este usuário neste PC consegue ler).</summary>
+  public string EmailSenhaProtegida { get; set; } = "";
+
   /// <summary>Conta do Rastreaê conectada (login feito na janela do app).</summary>
   public bool RastreaeConectado { get; set; }
 

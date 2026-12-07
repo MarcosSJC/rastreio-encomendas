@@ -113,11 +113,16 @@ internal sealed class ConexaoForm : Form
     t.Start ();
   }
 
-  private async Task GuardarSessaoAsync (Uri u)
+  private Task GuardarSessaoAsync (Uri u) => GuardarSessaoAsync (_web.CoreWebView2.CookieManager, u);
+
+  /// <summary>
+  ///     Torna permanentes os cookies de sessão do site. Chamado ao conectar e depois de cada consulta: alguns
+  ///     sites (Ultrafarma) trocam o cookie de login a cada visita, e o novo também nasce "de sessão".
+  /// </summary>
+  internal static async Task GuardarSessaoAsync (Microsoft.Web.WebView2.Core.CoreWebView2CookieManager cookies, Uri u)
   {
     try
     {
-      var cookies = _web.CoreWebView2.CookieManager;
       foreach (var c in await cookies.GetCookiesAsync (u.GetLeftPart (UriPartial.Authority)))
         if (c.IsSession)
         {

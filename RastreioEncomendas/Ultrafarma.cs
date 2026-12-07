@@ -43,6 +43,8 @@ internal static class Ultrafarma
       throw new HttpRequestException ("A Ultrafarma não respondeu.");
     if (!NosPedidos (new Uri (web.Source)))
       return (null, Detalhar, Fechar);
+    // Ainda logado: guarda o cookie de login (o site troca a cada visita) para não deslogar ao fechar o app.
+    await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri (web.Source));
 
     // A tabela é montada depois do carregamento: espera as linhas aparecerem.
     string json = "[]";
