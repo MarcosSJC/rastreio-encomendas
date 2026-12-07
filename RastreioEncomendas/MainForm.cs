@@ -2011,7 +2011,7 @@ internal sealed class MainForm : Form
       desde = agora - TimeSpan.FromMinutes (30);
     if (!_config.CproConectado)
       return;
-    var tipo = Feriados.TipoDoDia (agora);
+    var tipo = (int)agora.DayOfWeek;
     var hora = _config.LembretesRetirada
         .Where (l => l.Dias.Contains (tipo) && TimeSpan.TryParse (l.Hora, out _))
         .Select (l => agora.Date + TimeSpan.Parse (l.Hora))

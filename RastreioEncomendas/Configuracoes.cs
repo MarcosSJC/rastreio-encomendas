@@ -122,7 +122,7 @@ internal sealed class Configuracoes
   }
 }
 
-/// <summary>Um horário de retirada na portaria e os dias em que vale (0 = domingo … 6 = sábado, 7 = feriados).</summary>
+/// <summary>Um horário de retirada na portaria e os dias em que vale (0 = domingo … 6 = sábado).</summary>
 internal sealed class LembreteRetirada
 {
   public string Hora { get; set; } = "08:00";
