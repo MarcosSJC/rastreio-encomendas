@@ -443,7 +443,15 @@ internal sealed class MainForm : Form
     _botaoAvisos.Font = new Font ("Segoe UI Semibold", 10f);
     _botaoAvisos.Margin = new Padding (0, 0, 8, 0);
     _botaoAvisos.Anchor = AnchorStyles.Right;
-    _botaoAvisos.Click += (_, _) => MostrarAvisos (!_vendoAvisos);
+    _botaoAvisos.Click += (_, _) =>
+    {
+      if (!_vendoAvisos)
+        MostrarAvisos (true);
+      else if (_vendoPortaria)
+        MostrarPortaria (false); // fecha os avisos e a portaria: volta para as encomendas
+      else
+        MostrarAvisos (false);
+    };
     AtualizarBotaoAvisos ();
     topo.Controls.Add (_botaoAvisos, 4, 0);
     raiz.Controls.Add (topo);
@@ -2010,7 +2018,7 @@ internal sealed class MainForm : Form
   /// <summary>Troca a área da lista entre "Minhas encomendas" e a portaria do condomínio.</summary>
   private void MostrarPortaria (bool portaria)
   {
-    if (portaria && _vendoAvisos)
+    if (_vendoAvisos)
       FecharAvisos ();
     _vendoPortaria = portaria;
     if (portaria)
@@ -2122,7 +2130,8 @@ internal sealed class MainForm : Form
   {
     if (_vendoAvisos)
     {
-      _botaoAvisos.Text = _vendoPortaria ? "📬  Voltar à portaria" : "📦  Minhas encomendas";
+      // A portaria já tem o botão dela ao lado: este leva sempre para as encomendas.
+      _botaoAvisos.Text = "📦  Minhas encomendas";
       Theme.StylePrimaryButton (_botaoAvisos);
       return;
     }
