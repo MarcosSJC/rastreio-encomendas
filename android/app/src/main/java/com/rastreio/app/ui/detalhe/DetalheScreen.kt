@@ -24,8 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,7 +83,7 @@ import com.rastreio.app.ui.theme.LocalCoresExtras
 import kotlinx.coroutines.launch
 
 @Composable
-fun DetalheScreen(id: Long, aoVoltar: () -> Unit) {
+fun DetalheScreen(id: Long, aoVoltar: () -> Unit, aoVerAoVivo: (Long) -> Unit = {}) {
     val c = appContainer()
     val pacote by remember(id) { c.pacotes.observar(id) }.collectAsState(initial = null)
     val eventos by remember(id) { c.pacotes.observarEventos(id) }.collectAsState(initial = emptyList())
@@ -133,6 +135,7 @@ fun DetalheScreen(id: Long, aoVoltar: () -> Unit) {
             }
         },
         aoExcluir = { excluir = true },
+        aoVerAoVivo = { aoVerAoVivo(id) },
     )
 
     if (renomear) {
@@ -172,6 +175,7 @@ fun DetalheConteudo(
     aoRenomear: () -> Unit,
     aoArquivar: (PacoteEntity) -> Unit,
     aoExcluir: () -> Unit,
+    aoVerAoVivo: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Scaffold(
@@ -218,6 +222,15 @@ fun DetalheConteudo(
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp)) {
                 item(key = "cabecalho") {
                     Cabecalho(p, aoCopiar = { aoCopiar(p.codigo) })
+                    if (p.aoVivo && p.link != null && !p.finalizado) {
+                        Spacer(Modifier.height(12.dp))
+                        // O entregador saiu: o ML mostra onde ele está (a janela "Ver ao vivo" do PC).
+                        Button(onClick = aoVerAoVivo, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Ver ao vivo")
+                        }
+                    }
                     Spacer(Modifier.height(18.dp))
                     Text("Histórico", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
                     Spacer(Modifier.height(8.dp))

@@ -44,4 +44,11 @@ class MercadoLivreEtapasTest {
         assertEquals(2_000L, r[1].quando) // a hora não muda: não vira novidade de novo
         assertEquals(r, MercadoLivre.juntarEtapas(etapas, r)) // a próxima atualização não muda nada
     }
+
+    @Test fun entregadorSaiu() {
+        assertTrue(MercadoLivre.saiuParaEntrega("""{"shipment_status":"shipped","shipment_substatus":"out_for_delivery"}"""))
+        assertTrue(MercadoLivre.saiuParaEntrega("""x={'a':"{\"shipment_substatus\": \"out_for_delivery\"}"}"""))
+        assertEquals(false, MercadoLivre.saiuParaEntrega("""{"shipment_substatus":"in_hub"}"""))
+        assertEquals(false, MercadoLivre.saiuParaEntrega(null))
+    }
 }

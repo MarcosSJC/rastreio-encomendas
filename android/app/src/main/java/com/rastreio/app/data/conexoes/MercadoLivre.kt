@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** Etapas do envio e se o entregador já saiu (mapa ao vivo). */
+data class EnvioMl(val etapas: List<Evento>, val aoVivo: Boolean)
+
 /** Uma compra em andamento lida da página "Minhas compras" do Mercado Livre. */
 data class CompraMl(val id: String, val titulo: String, val status: String, val previsao: String, val link: String?)
 
@@ -44,16 +47,21 @@ object MercadoLivre {
     /**
      * Etapas do envio com data e hora reais, lidas da página "detalhe do envio" (bloco "story" dentro da página),
      * como no app do PC. O link da compra (/status) é aberto e, se ele não trouxer as etapas, segue para a página
-     * do envio. Lista vazia se não achou.
+     * do envio. Também diz se o entregador já saiu (aí a página da compra mostra o mapa ao vivo).
      */
-    suspend fun etapas(nav: Navegador, link: String): List<Evento> {
-        var html = html(nav, link)
+    suspend fun envio(nav: Navegador, link: String): EnvioMl {
+        val compra = html(nav, link)
+        var html = compra
         if (html != null && !html.contains("\"story\":[")) {
             val m = Regex("""shipments(?:\\u002F|/)(?:v2(?:\\u002F|/))?(\d{6,})(?:\\u002F|/)""").find(html)
             if (m != null) html = html(nav, "https://myaccount.mercadolivre.com.br/shipments/${m.groupValues[1]}/detail")
         }
-        return html?.let(::lerEtapas).orEmpty()
+        return EnvioMl(html?.let(::lerEtapas).orEmpty(), saiuParaEntrega(compra) || saiuParaEntrega(html))
     }
+
+    /** O envio está com o entregador ("shipment_substatus":"out_for_delivery"), com ou sem aspas escapadas. */
+    internal fun saiuParaEntrega(html: String?): Boolean =
+        html != null && Regex("""shipment_substatus\\?"\s*:\s*\\?"out_for_delivery""").containsMatchIn(html)
 
     private suspend fun html(nav: Navegador, url: String): String? {
         if (!nav.navegar(url)) return null

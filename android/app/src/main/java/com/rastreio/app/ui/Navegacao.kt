@@ -14,6 +14,7 @@ import com.rastreio.app.ui.conexoes.LoginLojaScreen
 import com.rastreio.app.ui.configuracoes.ConfiguracoesScreen
 import com.rastreio.app.ui.portaria.LembretesScreen
 import com.rastreio.app.ui.portaria.PortariaScreen
+import com.rastreio.app.ui.detalhe.AoVivoScreen
 import com.rastreio.app.ui.detalhe.DetalheScreen
 import com.rastreio.app.ui.lista.ListaScreen
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ListaRota
 @Serializable data class AdicionarRota(val texto: String = "", val camera: Boolean = false)
 @Serializable data class DetalheRota(val id: Long)
+@Serializable data class AoVivoRota(val id: Long)
 @Serializable object AvisosRota
 @Serializable object ConfiguracoesRota
 @Serializable object ConexoesRota
@@ -74,7 +76,14 @@ fun Navegacao(destinos: Flow<Destino>) {
             )
         }
         composable<DetalheRota> { entrada ->
-            DetalheScreen(entrada.toRoute<DetalheRota>().id, aoVoltar = { nav.popBackStack() })
+            DetalheScreen(
+                entrada.toRoute<DetalheRota>().id,
+                aoVoltar = { nav.popBackStack() },
+                aoVerAoVivo = { nav.navigate(AoVivoRota(it)) },
+            )
+        }
+        composable<AoVivoRota> { entrada ->
+            AoVivoScreen(entrada.toRoute<AoVivoRota>().id, aoVoltar = { nav.popBackStack() })
         }
         composable<AvisosRota> {
             AvisosScreen(aoVoltar = { nav.popBackStack() }, aoAbrirPacote = { nav.navigate(DetalheRota(it)) })

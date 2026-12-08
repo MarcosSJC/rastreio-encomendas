@@ -36,6 +36,8 @@ data class PacoteEntity(
     /** Último evento (cópia do primeiro do histórico, para a lista). */
     val ultimoEvento: String? = null,
     val ultimoEventoEm: Long? = null,
+    /** Mercado Livre: o entregador saiu e a página da compra mostra o mapa ao vivo. */
+    @ColumnInfo(defaultValue = "0") val aoVivo: Boolean = false,
     val criadoEm: Long = System.currentTimeMillis(),
 )
 

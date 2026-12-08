@@ -18,6 +18,7 @@ import com.rastreio.app.data.local.EventoEntity
 import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.Lojas
+import com.rastreio.app.modelo.nome
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.time.LocalDate
@@ -262,17 +263,20 @@ class SincronizacaoLojas(
         // lido da lista.
         val ativosMl = compras.map { "ML ${it.id}" }.toSet()
         for (p in doMl.filter { it.link != null && !it.finalizado && it.codigo in ativosMl }) {
-            val etapas = runCatching { MercadoLivre.etapas(this, p.link!!) }.getOrNull().orEmpty()
-            if (etapas.isEmpty()) continue
+            val envio = runCatching { MercadoLivre.envio(this, p.link!!) }.getOrNull() ?: continue
             val atual = dao.get(p.id) ?: continue
-            salvar(atual, MercadoLivre.juntarEtapas(etapas, eventosDe(atual)))
+            if (envio.aoVivo && !atual.aoVivo) {
+                avisos.avisar("🚚 Entregador a caminho — ${atual.nome}", "Abra a compra e toque em Ver ao vivo para acompanhar no mapa.", listOf(atual.id))
+            }
+            val n = atual.copy(aoVivo = envio.aoVivo)
+            salvar(n, if (envio.etapas.isEmpty()) null else MercadoLivre.juntarEtapas(envio.etapas, eventosDe(atual)))
         }
 
         // Compras que saíram da lista "em andamento" foram concluídas (entregues, canceladas ou devolvidas).
         val ativos = compras.map { "ML ${it.id}" }.toSet()
         for (p in doMl.filter { !it.finalizado && it.codigo !in ativos }) {
             val atual = dao.get(p.id) ?: continue
-            salvar(atual.copy(finalizado = true, erro = null), listOf(Evento(agora, "Entregue / concluída no Mercado Livre")) + eventosDe(atual))
+            salvar(atual.copy(finalizado = true, erro = null, aoVivo = false), listOf(Evento(agora, "Entregue / concluída no Mercado Livre")) + eventosDe(atual))
         }
     }
 
