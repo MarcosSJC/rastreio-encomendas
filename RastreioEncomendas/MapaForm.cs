@@ -199,9 +199,11 @@ internal sealed class MapaForm : Form
     }
     if (_achou)
     {
+      // O mapa sumiu (a página se refez sem ele): recarrega logo, que é o que traz o mapa de volta.
       _achou = false;
-      _aviso.Text = "Procurando o mapa…";
+      _aviso.Text = "Atualizando o mapa…";
       _aviso.Visible = true;
+      _web.CoreWebView2.Reload ();
       return;
     }
     // Às vezes a página carrega sem o mapa e só mostra ao abrir de novo: sem mapa por ~30 s, recarrega.
