@@ -562,13 +562,7 @@ internal sealed class MainForm : Form
       // Com várias: "Arquivar" se alguma ainda não está arquivada.
       var arquivar = sel.Any (x => !_config.PortariaArquivados.Contains (x.Chave));
       var menu = new MenuGrande ();
-      var opcao = menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
-      // Proteção: só arquiva o que já foi retirado; o resto só pode ser excluído.
-      if (arquivar && sel.Any (x => !x.Retirado))
-      {
-        opcao.Enabled = false;
-        opcao.Text = "Arquivar" + qtd + " — só retiradas";
-      }
+      menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => ArquivarNaPortaria (sel, arquivar));
       menu.Items.Add ("Excluir" + qtd, null, (_, _) => ExcluirDaPortaria ());
       menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
       menu.Show (_portaria, e.Location);
@@ -1539,13 +1533,7 @@ internal sealed class MainForm : Form
     var qtd = sel.Count > 1 ? $" ({sel.Count})" : "";
     // Com várias: "Arquivar" se alguma ainda não está arquivada.
     var arquivar = sel.Any (x => !x.Arquivado);
-    var opcao = menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
-    // Proteção: só arquiva o que já foi entregue (ou finalizado) ou está "Faturado"; o resto só pode ser excluído.
-    if (arquivar && sel.Any (x => !PodeArquivar (x)))
-    {
-      opcao.Enabled = false;
-      opcao.Text = "Arquivar" + qtd + " — só entregues ou faturados";
-    }
+    menu.Items.Add ((arquivar ? "Arquivar" : "Desarquivar") + qtd, null, (_, _) => Arquivar (sel, arquivar));
     menu.Items.Add ("Excluir" + qtd, null, (_, _) => Remover ());
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
     menu.Show (_lista, onde);
@@ -1555,8 +1543,6 @@ internal sealed class MainForm : Form
 
   private void Arquivar (List<Pacote> pacotes, bool arquivar)
   {
-    if (arquivar && pacotes.Any (p => !PodeArquivar (p)))
-      return; // não entregue: só pode ser excluída
     foreach (var p in pacotes)
       p.Arquivado = arquivar;
     Armazenamento.Salvar (_pacotes);
@@ -1566,10 +1552,6 @@ internal sealed class MainForm : Form
         ? $"{nome} {(pacotes.Count == 1 ? "arquivado" : "arquivadas")} — marque \"Mostrar arquivados\" para ver."
         : pacotes.Count == 1 ? "Compra desarquivada." : $"{pacotes.Count} compras desarquivadas.";
   }
-
-  /// <summary>Entregue/finalizada, ou parada em "Faturado" (pedido sem envio, como voucher ou pré-registro).</summary>
-  private static bool PodeArquivar (Pacote p) =>
-      p.Entregue || (p.Eventos.Count > 0 && p.Eventos[0].Descricao.Equals ("Faturado", StringComparison.OrdinalIgnoreCase));
 
   private static string NomePacote (Pacote p) => string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido;
 
@@ -2418,8 +2400,6 @@ internal sealed class MainForm : Form
 
   private void ArquivarNaPortaria (List<EncomendaPortaria> encomendas, bool arquivar)
   {
-    if (arquivar && encomendas.Any (e => !e.Retirado))
-      return; // ainda na portaria: só pode ser excluída
     foreach (var e in encomendas)
       if (!arquivar)
         _config.PortariaArquivados.Remove (e.Chave);
