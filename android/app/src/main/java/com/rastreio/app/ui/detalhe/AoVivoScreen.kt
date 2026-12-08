@@ -123,18 +123,25 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
             // Tamanho real da tela em px de CSS (a página está na escala 1: 1 px de CSS = 1 dp).
             val d = web.resources.displayMetrics.density
             val info = web.rodar("window.__rastreioTela = { w: ${(web.width / d).toInt()}, h: ${(web.height / d).toInt()} };" + SCRIPT_ISOLAR)
-            val isolado = info?.get("isolado")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
+            if (info == null) continue // a página não respondeu (trocando de página): não conta como "sem mapa"
+            val isolado = info.get("isolado")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
             val nova = when {
                 isolado -> Fase.MAPA.also { semMapa = 0 }
+                fase == Fase.MAPA -> {
+                    // De tempo em tempo a página se refaz sem o mapa: recarrega na hora, como no PC.
+                    semMapa = 0
+                    web.reload()
+                    Fase.ATUALIZANDO
+                }
                 ++semMapa >= SEM_MAPA_RECARREGA -> {
                     semMapa = 0
                     web.reload()
                     Fase.SEM_MAPA // fica com "Tentando de novo…" enquanto recarrega, sem piscar
                 }
-                fase == Fase.SEM_MAPA -> Fase.SEM_MAPA
+                fase == Fase.SEM_MAPA || fase == Fase.ATUALIZANDO -> fase
                 else -> Fase.PROCURANDO
             }
-            if (nova != fase) Log.i("AoVivo", "$nova mapas=${info?.num("mapas")} zoom=${info?.num("zoom")} min=${info?.num("min")} max=${info?.num("max")}")
+            if (nova != fase) Log.i("AoVivo", "$nova mapas=${info.num("mapas")} zoom=${info.num("zoom")} min=${info.num("min")} max=${info.num("max")}")
             fase = nova
         }
     }
@@ -173,10 +180,10 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (fase == Fase.SEM_MAPA) {
-                            "O Mercado Livre ainda não mostra o mapa desta entrega. Ele aparece quando o entregador está perto. Tentando de novo…"
-                        } else {
-                            "Procurando o mapa…"
+                        when (fase) {
+                            Fase.SEM_MAPA -> "O Mercado Livre ainda não mostra o mapa desta entrega. Ele aparece quando o entregador está perto. Tentando de novo…"
+                            Fase.ATUALIZANDO -> "Atualizando o mapa…"
+                            else -> "Procurando o mapa…"
                         },
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -189,7 +196,7 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
     }
 }
 
-private enum class Fase { PROCURANDO, MAPA, SEM_MAPA }
+private enum class Fase { PROCURANDO, MAPA, ATUALIZANDO, SEM_MAPA }
 
 /** Segundos seguidos sem mapa até recarregar a página (o PC: 20 tentativas de 1,5 s). */
 private const val SEM_MAPA_RECARREGA = 30
