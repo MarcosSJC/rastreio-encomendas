@@ -14,6 +14,12 @@ internal sealed class Configuracoes
   /// <summary>Larguras das colunas que ele ajustou ("lista"/"historico"), em pixels a 100%.</summary>
   public Dictionary<string, int[]> LargurasColunas { get; set; } = new ();
 
+  /// <summary>Tamanho da letra de cada tabela (lista, historico, portaria, avisos), em pontos.</summary>
+  public Dictionary<string, float> TamanhoFonte { get; set; } = new ();
+
+  /// <summary>Alinhamento do texto de cada coluna (0 = esquerda, 1 = centro, 2 = direita), por tabela.</summary>
+  public Dictionary<string, int[]> Alinhamento { get; set; } = new ();
+
   /// <summary>Ordem das colunas na tela ("lista"/"historico"): posição de cada coluna.</summary>
   public Dictionary<string, int[]> OrdemColunas { get; set; } = new ();
 

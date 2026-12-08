@@ -16,6 +16,7 @@ internal sealed class MainForm : Form
   private readonly System.Windows.Forms.Timer _salvarColunas = new () { Interval = 600 };
   private bool _ajustandoColunas;
   private readonly Label _tituloHistorico = new ();
+  private readonly ToolTip _dicas = new ();
   private readonly Button _atualizar = new ();
   private readonly Label _status = new ();
   private readonly System.Windows.Forms.Timer _timer = new ();
@@ -406,11 +407,11 @@ internal sealed class MainForm : Form
     // título + botão que troca para a portaria do condomínio
     var topo = new TableLayoutPanel
     {
-      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 6, RowCount = 1,
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 7, RowCount = 1,
       Margin = new Padding (0, 0, 0, 8)
     };
     topo.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
-    for (var c = 0; c < 5; c++)
+    for (var c = 0; c < 6; c++)
       topo.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     _topo = topo;
     _titulo.Text = "📦  Minhas encomendas";
@@ -437,7 +438,7 @@ internal sealed class MainForm : Form
     };
     AtualizarBotaoPortaria ();
     topo.Controls.Add (_titulo, 0, 0);
-    topo.Controls.Add (_botaoPortaria, 5, 0);
+    topo.Controls.Add (_botaoPortaria, 6, 0);
     _botaoAvisos.AutoSize = true;
     _botaoAvisos.Padding = new Padding (12, 2, 12, 2);
     _botaoAvisos.Font = new Font ("Segoe UI Semibold", 10f);
@@ -453,7 +454,9 @@ internal sealed class MainForm : Form
         MostrarAvisos (false);
     };
     AtualizarBotaoAvisos ();
-    topo.Controls.Add (_botaoAvisos, 4, 0);
+    topo.Controls.Add (_botaoAvisos, 5, 0);
+    // Tamanho da letra da tabela de cima (encomendas, portaria ou avisos — cada uma guarda o seu).
+    topo.Controls.Add (BotoesFonte (() => _vendoAvisos ? _avisosLista : _vendoPortaria ? _portaria : _lista), 1, 0);
     raiz.Controls.Add (topo);
 
     // linha "adicionar"
@@ -507,6 +510,7 @@ internal sealed class MainForm : Form
     // Clique no título ordena (de novo: inverte); botão direito abre ordenar/filtrar.
     _lista.ColumnClick += (_, e) => Ordenar (e.Column, _ordemColuna != e.Column || !_ordemCrescente);
     _lista.TituloCliqueDireito += MostrarMenuFiltro;
+    _historico.TituloCliqueDireito += MostrarMenuHistorico;
     // A largura certa só existe depois que a janela aparece (pode começar escondida).
     _lista.ClientSizeChanged += (_, _) => AjustarColunas ();
     _lista.DivisoriaDuploClique += c => CaberTexto (_lista, c);
@@ -622,7 +626,17 @@ internal sealed class MainForm : Form
     _tituloHistorico.Font = new Font ("Segoe UI Semibold", 11.5f);
     _tituloHistorico.ForeColor = Theme.PrimaryVariant;
     _tituloHistorico.Margin = new Padding (0, 12, 0, 6);
-    raiz.Controls.Add (_tituloHistorico);
+    var linhaHistorico = new TableLayoutPanel
+    {
+      Dock = DockStyle.Top, AutoSize = true, BackColor = Color.Transparent, ColumnCount = 2, RowCount = 1, Margin = new Padding (0)
+    };
+    linhaHistorico.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
+    linhaHistorico.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
+    linhaHistorico.Controls.Add (_tituloHistorico, 0, 0);
+    var fonteHistorico = BotoesFonte (() => _historico);
+    fonteHistorico.Margin = new Padding (8, 8, 0, 4);
+    linhaHistorico.Controls.Add (fonteHistorico, 1, 0);
+    raiz.Controls.Add (linhaHistorico);
 
     ConfigurarLista (_historico);
     _historico.Columns.Add ("Data", Px (100));
@@ -733,8 +747,8 @@ internal sealed class MainForm : Form
           : "Vou avisar de cada novidade nas encomendas e na portaria.";
     };
     _rotuloAvisarDe.Visible = _avisarDe.Visible = false;
-    _topo!.Controls.Add (_rotuloAvisarDe, 1, 0);
-    _topo.Controls.Add (_avisarDe, 2, 0);
+    _topo!.Controls.Add (_rotuloAvisarDe, 2, 0);
+    _topo.Controls.Add (_avisarDe, 3, 0);
     // Telegram: também só na tela de avisos.
     // Limpar, Telegram e e-mail: só na tela de avisos.
     _acoesAvisos.AutoSize = true;
@@ -778,7 +792,7 @@ internal sealed class MainForm : Form
       AtualizarBotaoTelegram ();
     };
     AtualizarBotaoTelegram ();
-    _topo.Controls.Add (_acoesAvisos, 3, 0);
+    _topo.Controls.Add (_acoesAvisos, 4, 0);
     raiz.Controls.Add (opcoes);
 
     // rodapé
@@ -1111,6 +1125,58 @@ internal sealed class MainForm : Form
     AtualizarBotaoConexoes ();
   }
 
+  /// <summary>Botões "A−" / "A+" que mudam a letra de uma tabela (guardado por tabela).</summary>
+  private FlowLayoutPanel BotoesFonte (Func<ListView> alvo)
+  {
+    var painel = new FlowLayoutPanel
+    {
+      AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding (0, 0, 8, 0),
+      Anchor = AnchorStyles.Right
+    };
+    foreach (var (texto, passo, dica) in new[] { ("A−", -1f, "Diminuir a letra da tabela"), ("A+", 1f, "Aumentar a letra da tabela") })
+    {
+      var b = new Button { Text = texto, AutoSize = true, Padding = new Padding (6, 0, 6, 0), Margin = new Padding (0, 0, 4, 0),
+        Font = new Font ("Segoe UI Semibold", 10f), Cursor = Cursors.Hand };
+      Theme.StyleOutlineButton (b);
+      _dicas.SetToolTip (b, dica);
+      b.Click += (_, _) =>
+      {
+        var lv = alvo ();
+        MudarFonte (lv, lv.Font.SizeInPoints + passo);
+      };
+      painel.Controls.Add (b);
+    }
+    return painel;
+  }
+
+  private void MudarFonte (ListView lv, float tamanho, bool salvar = true)
+  {
+    tamanho = Math.Clamp (tamanho, 8f, 22f);
+    if (Math.Abs (lv.Font.SizeInPoints - tamanho) < 0.1f)
+      return;
+    var fator = tamanho / lv.Font.SizeInPoints;
+    lv.Font = new Font ("Segoe UI", tamanho);
+    lv.Invalidate ();
+    // Colunas acompanham a letra; a que ocupa o resto (automática) se refaz em seguida.
+    _ajustandoColunas = true;
+    try
+    {
+      foreach (ColumnHeader c in lv.Columns)
+        c.Width = Math.Max (Px (30), (int)Math.Round (c.Width * fator));
+    }
+    finally
+    {
+      _ajustandoColunas = false;
+    }
+    if (!salvar)
+      return;
+    if (_colunasManuais.Contains (lv))
+      SalvarColunas ();
+    AjustarColunas ();
+    _config.TamanhoFonte[NomeLista (lv)] = tamanho;
+    _config.Salvar ();
+  }
+
   private void ConfigurarLista (ListView lv)
   {
     // Desenho em memória: troca de seleção sem piscar nem travar.
@@ -1185,7 +1251,7 @@ internal sealed class MainForm : Form
         area = new Rectangle (selo.Right + Px (7), area.Y, area.Right - selo.Right - Px (7), area.Height);
       }
       TextRenderer.DrawText (e.Graphics, e.SubItem.Text, lv.Font, area, texto,
-          TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
+          TextFormatFlags.VerticalCenter | Alinhar (lv, e.ColumnIndex) | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
           | TextFormatFlags.SingleLine);
     };
     lv.DrawColumnHeader += (_, e) =>
@@ -1194,7 +1260,9 @@ internal sealed class MainForm : Form
         e.Graphics.FillRectangle (fundo, e.Bounds);
       using (var linha = new Pen (Theme.CabecalhoDivisoria))
         e.Graphics.DrawLine (linha, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5);
-      var fonte = fonteCabecalho ??= new Font (lv.Font, FontStyle.Bold);
+      if (fonteCabecalho is null || fonteCabecalho.Size != lv.Font.Size)
+        fonteCabecalho = new Font (lv.Font, FontStyle.Bold);
+      var fonte = fonteCabecalho;
       var area = Rectangle.Inflate (e.Bounds, -6, 0);
       var corTexto = Theme.OnSurface;
       if ((lv == _lista || lv == _portaria || lv == _avisosLista))
@@ -1216,7 +1284,7 @@ internal sealed class MainForm : Form
         area.Width -= larguraSeta;
       }
       TextRenderer.DrawText (e.Graphics, e.Header?.Text, fonte, area, corTexto,
-          TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+          TextFormatFlags.VerticalCenter | Alinhar (lv, e.ColumnIndex) | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     };
   }
 
@@ -1307,6 +1375,8 @@ internal sealed class MainForm : Form
     {
       _largurasPadrao[lv] = lv.Columns.Cast<ColumnHeader> ().Select (c => c.Width).ToArray ();
       var nome = NomeLista (lv);
+      if (_config.TamanhoFonte.TryGetValue (nome, out var tamanho))
+        MudarFonte (lv, tamanho, salvar: false);
       _ajustandoColunas = true;
       try
       {
@@ -1395,8 +1465,10 @@ internal sealed class MainForm : Form
   {
     var ultimo = p.Eventos.FirstOrDefault ();
     var texto = p.Erro ?? ultimo?.Descricao ?? "Consultando…";
-    // A previsão tem coluna própria: tira ela do fim do status ("A caminho — Chegará amanhã").
-    if (p.Erro is null && p.Previsao is { Length: > 0 } prev && texto.EndsWith (" — " + prev, StringComparison.Ordinal))
+    // A previsão tem coluna própria: tira ela do fim do status ("A caminho — Chegará amanhã"),
+    // mas só quando é só a data — com horário ("hoje entre 12h20 e 14h") a coluna não mostra, então fica.
+    if (p.Erro is null && p.Previsao is { Length: > 0 } prev && texto.EndsWith (" — " + prev, StringComparison.Ordinal)
+        && !System.Text.RegularExpressions.Regex.IsMatch (prev, @"\d{1,2}(h|:\d{2})"))
       texto = texto[..^(prev.Length + 3)];
     return new[]
     {
@@ -1468,6 +1540,43 @@ internal sealed class MainForm : Form
 
   // ---------------------------------------------------------------- filtros e menus
 
+  private TextFormatFlags Alinhar (ListView lv, int coluna) =>
+      _config.Alinhamento.TryGetValue (NomeLista (lv), out var a) && coluna >= 0 && coluna < a.Length
+          ? a[coluna] switch { 1 => TextFormatFlags.HorizontalCenter, 2 => TextFormatFlags.Right, _ => TextFormatFlags.Left }
+          : TextFormatFlags.Left;
+
+  /// <summary>"Alinhar à esquerda / Centralizar / Alinhar à direita" para a coluna clicada (guardado por tabela).</summary>
+  private void OpcoesAlinhamento (ContextMenuStrip menu, ListView lv, int coluna)
+  {
+    var nome = NomeLista (lv);
+    var atual = _config.Alinhamento.TryGetValue (nome, out var a) && coluna < a.Length ? a[coluna] : 0;
+    menu.Items.Add (new ToolStripSeparator ());
+    foreach (var (texto, valor) in new[] { ("Alinhar à esquerda", 0), ("Centralizar", 1), ("Alinhar à direita", 2) })
+      menu.Items.Add (new ToolStripMenuItem (texto, null, (_, _) =>
+      {
+        var lista = _config.Alinhamento.TryGetValue (nome, out var v) && v.Length == lv.Columns.Count ? v : new int[lv.Columns.Count];
+        lista[coluna] = valor;
+        if (lista.All (x => x == 0))
+          _config.Alinhamento.Remove (nome);
+        else
+          _config.Alinhamento[nome] = lista;
+        _config.Salvar ();
+        lv.Invalidate ();
+      }) { Checked = atual == valor });
+  }
+
+  /// <summary>Botão direito no título do histórico: só alinhamento e voltar colunas.</summary>
+  private void MostrarMenuHistorico (int coluna)
+  {
+    var menu = new MenuGrande { ShowCheckMargin = true, ShowImageMargin = false };
+    OpcoesAlinhamento (menu, _historico, coluna);
+    menu.Items.RemoveAt (0); // separador inicial
+    menu.Items.Add (new ToolStripSeparator ());
+    menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => ColunasPadrao (_historico));
+    menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
+    menu.Show (Cursor.Position);
+  }
+
   /// <summary>Botão direito no título de uma coluna: ordenar ou filtrar por um valor dela.</summary>
   private void MostrarMenuFiltro (int coluna)
   {
@@ -1494,6 +1603,7 @@ internal sealed class MainForm : Form
       menu.Items.Add (new ToolStripSeparator ());
       menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtros.Clear (); PreencherLista (); _lista.Invalidate (); });
     }
+    OpcoesAlinhamento (menu, _lista, coluna);
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => { ColunasPadrao (_lista); ColunasPadrao (_historico); });
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
@@ -1625,7 +1735,8 @@ internal sealed class MainForm : Form
     _raiz?.ResumeLayout (false);
     // O título ficava com a largura de quando a janela estava escondida ("Hist…").
     if (_raiz is { } r)
-      _tituloHistorico.Width = r.DisplayRectangle.Width - _tituloHistorico.Margin.Horizontal;
+      _tituloHistorico.Width = r.DisplayRectangle.Width - _tituloHistorico.Margin.Horizontal
+                               - (_tituloHistorico.Parent is TableLayoutPanel t && t.Controls.Count > 1 ? t.Controls[1].Width + Px (8) : 0);
   }
 
 
@@ -2248,6 +2359,7 @@ internal sealed class MainForm : Form
       menu.Items.Add (new ToolStripSeparator ());
       menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtrosAvisos.Clear (); PreencherAvisos (); _avisosLista.Invalidate (); });
     }
+    OpcoesAlinhamento (menu, _avisosLista, coluna);
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => ColunasPadrao (_avisosLista));
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
@@ -2399,6 +2511,7 @@ internal sealed class MainForm : Form
       menu.Items.Add (new ToolStripSeparator ());
       menu.Items.Add ("Limpar todos os filtros", null, (_, _) => { _filtrosPortaria.Clear (); PreencherPortaria (); _portaria.Invalidate (); });
     }
+    OpcoesAlinhamento (menu, _portaria, coluna);
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Voltar colunas ao tamanho e ordem originais", null, (_, _) => ColunasPadrao (_portaria));
     menu.Closed += (_, _) => BeginInvoke (menu.Dispose);
