@@ -257,6 +257,23 @@ class SincronizacaoLojas(
             dao.get(p.id)?.let { dao.atualizar(it.copy(dataCompra = Datas.millis(data))) }
         }
 
+        // Etapas com data e hora reais (página do envio), como no PC; se a página não trouxer, fica o status
+        // lido da lista.
+        val statusMl = compras.associate { "ML ${it.id}" to it.status }
+        for (p in doMl.filter { it.link != null && !it.finalizado && it.codigo in statusMl }) {
+            val etapas = runCatching { MercadoLivre.etapas(this, p.link!!) }.getOrNull().orEmpty().toMutableList()
+            if (etapas.isEmpty()) continue
+            val atual = dao.get(p.id) ?: continue
+            // Status da lista que a página do envio não mostra (ex.: "Reagendado"): fica por cima, com a hora em
+            // que apareceu.
+            val status = statusMl.getValue(p.codigo)
+            if (status.isNotEmpty() && !etapas[0].descricao.startsWith(status, ignoreCase = true)) {
+                eventosDe(atual).firstOrNull { it.descricao.startsWith(status, ignoreCase = true) && it.quando >= etapas[0].quando }
+                    ?.let { etapas.add(0, it) }
+            }
+            salvar(atual, etapas)
+        }
+
         // Compras que saíram da lista "em andamento" foram concluídas (entregues, canceladas ou devolvidas).
         val ativos = compras.map { "ML ${it.id}" }.toSet()
         for (p in doMl.filter { !it.finalizado && it.codigo !in ativos }) {

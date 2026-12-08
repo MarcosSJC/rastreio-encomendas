@@ -1,0 +1,36 @@
+package com.rastreio.app.data.conexoes
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.OffsetDateTime
+
+class MercadoLivreEtapasTest {
+    private val html = """
+        <script>window.x={"shipment":{"id":1},"story":[
+          {"message":"Em preparação","submilestones":[{"date":"2026-12-04T23:25:00.000-03:00","message":"O vendedor está preparando seu pacote."}]},
+          {"message":"A caminho","submilestones":[
+            {"date":"2026-12-05T12:21:00.000-03:00","message":"O vendedor enviou seu pacote"},
+            {"date":"2026-12-08T02:27:00.000-03:00","message":"Saiu do centro de distribuição de Cumbica   e está em trânsito."},
+            {"date":"sem data","message":"ignorada"}]},
+          {"message":"Entregue","submilestones":[]}
+        ],"outro":{"a":"]"}}</script>"""
+
+    @Test fun etapasComDataEHoraReais() {
+        val e = MercadoLivre.lerEtapas(html)
+        assertEquals(
+            listOf(
+                "A caminho — Saiu do centro de distribuição de Cumbica e está em trânsito",
+                "A caminho — O vendedor enviou seu pacote",
+                "Em preparação — O vendedor está preparando seu pacote",
+            ),
+            e.map { it.descricao },
+        )
+        assertEquals(OffsetDateTime.parse("2026-12-08T02:27:00-03:00").toInstant().toEpochMilli(), e[0].quando)
+        assertTrue(e.none { it.semHora })
+    }
+
+    @Test fun paginaSemEtapas() {
+        assertEquals(emptyList<Any>(), MercadoLivre.lerEtapas("<html>nada</html>"))
+    }
+}

@@ -3,6 +3,9 @@ package com.rastreio.app.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,10 +63,17 @@ class EntregasWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as RastreioApp
-        val lista = proximas(app.container.pacotes.observarTodos().first())
-        val atualizadoEm = app.container.config.atual().atualizadoEm
-        val atualizando = AtualizacaoWorker.rodandoAgora(context)
-        provideContent { Conteudo(context, lista, atualizadoEm, atualizando) }
+        val lista0 = proximas(app.container.pacotes.observarTodos().first())
+        val config0 = app.container.config.atual()
+        val atualizando0 = AtualizacaoWorker.rodandoAgora(context)
+        provideContent {
+            // Acompanha ao vivo: o widget fica aberto um tempo e só remonta o conteúdo, sem ler os dados de novo.
+            // Lidos só uma vez, o "Atualizando…" do botão e o horário novo não apareciam.
+            val todos by remember { app.container.pacotes.observarTodos() }.collectAsState(null)
+            val config by remember { app.container.config.config }.collectAsState(config0)
+            val atualizando by remember { AtualizacaoWorker.rodandoAgoraFlow(context) }.collectAsState(atualizando0)
+            Conteudo(context, todos?.let(::proximas) ?: lista0, config.atualizadoEm, atualizando)
+        }
     }
 
     companion object {
@@ -107,11 +117,13 @@ class EntregasWidget : GlanceAppWidget() {
         Column(
             GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fundo_noite)).cornerRadius(24.dp).padding(14.dp),
         ) {
+            // O toque que abre o app fica só no título: na linha inteira ele "engolia" o toque do botão
+            // de atualizar (abria o app em vez de atualizar).
             Row(
-                GlanceModifier.fillMaxWidth().clickable(actionStartActivity(abrirApp)),
+                GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(GlanceModifier.defaultWeight()) {
+                Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(abrirApp))) {
                     Text(
                         "Próximas entregas",
                         style = TextStyle(color = Cores.texto, fontSize = 16.sp, fontWeight = FontWeight.Bold),

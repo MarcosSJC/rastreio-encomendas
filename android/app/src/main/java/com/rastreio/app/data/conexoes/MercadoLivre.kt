@@ -1,5 +1,6 @@
 package com.rastreio.app.data.conexoes
 
+import com.rastreio.app.data.fontes.Evento
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,6 +39,52 @@ object MercadoLivre {
         if (!nav.navegar(url)) return null
         delay(1500) // a página termina de montar
         return nav.js("document.body ? document.body.innerText : null")
+    }
+
+    /**
+     * Etapas do envio com data e hora reais, lidas da página "detalhe do envio" (bloco "story" dentro da página),
+     * como no app do PC. O link da compra (/status) é aberto e, se ele não trouxer as etapas, segue para a página
+     * do envio. Lista vazia se não achou.
+     */
+    suspend fun etapas(nav: Navegador, link: String): List<Evento> {
+        var html = html(nav, link)
+        if (html != null && !html.contains("\"story\":[")) {
+            val m = Regex("""shipments(?:\\u002F|/)(?:v2(?:\\u002F|/))?(\d{6,})(?:\\u002F|/)""").find(html)
+            if (m != null) html = html(nav, "https://myaccount.mercadolivre.com.br/shipments/${m.groupValues[1]}/detail")
+        }
+        return html?.let(::lerEtapas).orEmpty()
+    }
+
+    private suspend fun html(nav: Navegador, url: String): String? {
+        if (!nav.navegar(url)) return null
+        return nav.js("document.documentElement.outerHTML")
+    }
+
+    /** As etapas ("message" de cada etapa + "submilestones" com data), da mais nova para a mais antiga. */
+    internal fun lerEtapas(html: String): List<Evento> {
+        val i = html.indexOf("\"story\":[")
+        if (i < 0) return emptyList()
+        val inicio = i + 8
+        val historia = runCatching { Json.parseToJsonElement(html.substring(inicio, fimDoJson(html, inicio))) }.getOrNull() as? JsonArray
+            ?: return emptyList()
+        val eventos = mutableListOf<Evento>()
+        for (etapa in historia) {
+            val nome = texto(etapa, "message").orEmpty().trim()
+            val subs = (etapa as? JsonObject)?.get("submilestones") as? JsonArray ?: continue
+            for (s in subs) {
+                val quando = texto(s, "date")?.let { d ->
+                    runCatching { java.time.OffsetDateTime.parse(d).toInstant().toEpochMilli() }.getOrNull()
+                } ?: continue
+                val msg = texto(s, "message").orEmpty().replace(Regex("\\s+"), " ").trim().trimEnd('.')
+                val descricao = when {
+                    nome.isEmpty() -> msg
+                    msg.isEmpty() || msg.equals(nome, ignoreCase = true) -> nome
+                    else -> "$nome — $msg"
+                }
+                if (descricao.isNotEmpty()) eventos += Evento(quando, descricao)
+            }
+        }
+        return eventos.sortedByDescending { it.quando }
     }
 
     /** Tira as compras das listas em andamento (tudo menos "past-list" e "loading-list"). */

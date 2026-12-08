@@ -18,7 +18,9 @@ import androidx.work.WorkInfo
 import com.rastreio.app.widget.EntregasWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -74,6 +76,11 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
             }.build()
             WorkManager.getInstance(context).enqueueUniqueWork(ALARME, ExistingWorkPolicy.KEEP, req)
         }
+
+        /** O mesmo que [rodandoAgora], acompanhando as mudanças. */
+        fun rodandoAgoraFlow(context: Context): Flow<Boolean> =
+            WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(AGORA)
+                .map { l -> l.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING } }
 
         /** Há uma atualização pedida agora na fila ou rodando (para o widget mostrar "Atualizando…"). */
         suspend fun rodandoAgora(context: Context): Boolean =
