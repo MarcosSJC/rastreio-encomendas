@@ -396,7 +396,9 @@ private fun Atalhos(estado: EstadoLista, aoAbrirConexoes: () -> Unit, aoAbrirPor
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = aoAbrirConexoes, modifier = Modifier.weight(1f).height(52.dp), colors = cores, shape = forma, elevation = sombra) {
             val conectadas = Loja.entries.count { estado.config.conectada(it) }
-            Text(if (conectadas > 0) "🛍️ Lojas ($conectadas)" else "🛍️ Conectar lojas", maxLines = 1, fontWeight = FontWeight.SemiBold)
+            // ⚠: alguma loja pediu verificação (captcha) e espera a pessoa resolver.
+            val alerta = if (estado.config.verificar.any { n -> Loja.entries.any { it.name == n && estado.config.conectada(it) } }) " ⚠" else ""
+            Text(if (conectadas > 0) "🛍️ Lojas ($conectadas)$alerta" else "🛍️ Conectar lojas", maxLines = 1, fontWeight = FontWeight.SemiBold)
         }
         val coresPortaria = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.secondary,

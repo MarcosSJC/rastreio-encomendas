@@ -90,7 +90,7 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
                         Text(grupo, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         lojas.forEachIndexed { i, loja ->
                             if (i > 0) HorizontalDivider()
-                            LinhaLoja(loja, c.conectada(loja), { aoConectar(loja) }, { desconectando = loja })
+                            LinhaLoja(loja, c.conectada(loja), loja.name in c.verificar, { aoConectar(loja) }, { desconectando = loja })
                         }
                     }
                 }
@@ -123,24 +123,35 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
 }
 
 @Composable
-private fun LinhaLoja(loja: Loja, conectada: Boolean, aoConectar: () -> Unit, aoDesconectar: () -> Unit) {
+private fun LinhaLoja(loja: Loja, conectada: Boolean, verificar: Boolean, aoConectar: () -> Unit, aoDesconectar: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Selo(loja.nome)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(loja.nome, style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (conectada) "✔ Conectado" else "Não conectado",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (conectada) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (conectada && verificar) {
+                // A loja pediu captcha: só a pessoa resolve, abrindo a loja aqui.
+                Text(
+                    "⚠ Precisa de verificação — toque em Verificar",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                Text(
+                    if (conectada) "✔ Conectado" else "Não conectado",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (conectada) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (!conectada) {
                 loja.aviso?.let {
                     Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
-        if (conectada) {
+        if (conectada && verificar) {
+            Button(onClick = aoConectar) { Text("Verificar") }
+        } else if (conectada) {
             OutlinedButton(onClick = aoDesconectar) { Text("Desconectar") }
         } else {
             Button(onClick = aoConectar) { Text("Conectar") }

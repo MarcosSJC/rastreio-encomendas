@@ -68,7 +68,7 @@ object ShopeeConta {
             // Só a página de login quer dizer que o login acabou. A Shopee também manda leituras automáticas
             // para uma verificação anti-robô (/verify/…): aí o login continua valendo, só tenta de novo depois.
             if (caiuNoLogin(nav)) return null
-            Navegador.erro("A Shopee pediu uma verificação agora — tento de novo na próxima atualização.")
+            Navegador.verificacao("A Shopee pediu uma verificação — abra a Shopee em Lojas e faça a verificação.")
         }
         if (lista == null) {
             if (!nav.temCaptura) throw ConsultaException("Atualize o \"Android System WebView\" na Play Store para ler as compras da Shopee.")

@@ -64,6 +64,8 @@ data class Config(
     val atualizadoEm: Long = 0,
     /** Lojas conectadas (nomes de [com.rastreio.app.data.conexoes.Loja]). */
     val conectadas: Set<String> = emptySet(),
+    /** Lojas que pediram verificação (captcha) e esperam a pessoa resolver (nomes de Loja). */
+    val verificar: Set<String> = emptySet(),
     /** Compras das lojas que o usuário excluiu (código, chave ou pedido): não voltam na próxima leitura. */
     val ignorados: Set<String> = emptySet(),
     /** Portaria: encomendas já avisadas (as mais recentes) e as excluídas pelo usuário. */
@@ -117,6 +119,7 @@ class ConfiguracoesRepository(context: Context) {
         val ATUALIZADO = longPreferencesKey("atualizado_em")
         val CONECTADAS = stringSetPreferencesKey("lojas_conectadas")
         val IGNORADOS = stringSetPreferencesKey("ignorados")
+        val VERIFICAR = stringSetPreferencesKey("lojas_verificar")
         val PORTARIA_AVISADOS = stringPreferencesKey("portaria_avisados")
         val PORTARIA_EXCLUIDOS = stringSetPreferencesKey("portaria_excluidos")
         val LEMBRETES = stringPreferencesKey("lembretes_retirada")
@@ -147,6 +150,7 @@ class ConfiguracoesRepository(context: Context) {
                 atualizadoEm = p[K.ATUALIZADO] ?: 0,
                 conectadas = p[K.CONECTADAS] ?: emptySet(),
                 ignorados = p[K.IGNORADOS] ?: emptySet(),
+                verificar = p[K.VERIFICAR] ?: emptySet(),
                 portariaAvisados = p[K.PORTARIA_AVISADOS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
                 portariaExcluidos = p[K.PORTARIA_EXCLUIDOS] ?: emptySet(),
                 lembretes = p[K.LEMBRETES]?.let { runCatching { json.decodeFromString(listaLembretes, it) }.getOrNull() } ?: emptyList(),
@@ -170,6 +174,18 @@ class ConfiguracoesRepository(context: Context) {
     suspend fun conectada(loja: com.rastreio.app.data.conexoes.Loja, v: Boolean) = store.edit {
         val atual = it[K.CONECTADAS] ?: emptySet()
         it[K.CONECTADAS] = if (v) atual + loja.name else atual - loja.name
+    }
+
+    /** Marca (ou desmarca) a loja como "precisa de verificação"; devolve true se mudou. */
+    suspend fun verificar(loja: com.rastreio.app.data.conexoes.Loja, v: Boolean): Boolean {
+        var mudou = false
+        store.edit {
+            val atual = it[K.VERIFICAR] ?: emptySet()
+            val novo = if (v) atual + loja.name else atual - loja.name
+            mudou = novo != atual
+            if (mudou) it[K.VERIFICAR] = novo
+        }
+        return mudou
     }
 
     suspend fun ignorar(chaves: Collection<String>) = store.edit {

@@ -313,5 +313,8 @@ class Navegador private constructor(private val web: WebView) {
         fun naoRespondeu(loja: String): Nothing = throw java.io.IOException("$loja não respondeu")
 
         fun erro(mensagem: String): Nothing = throw ConsultaException(mensagem)
+
+        /** A loja pediu verificação (captcha): o app avisa uma vez e marca a loja até a pessoa resolver. */
+        fun verificacao(mensagem: String): Nothing = throw com.rastreio.app.data.fontes.VerificacaoException(mensagem)
     }
 }

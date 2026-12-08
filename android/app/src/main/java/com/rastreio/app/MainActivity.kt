@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         val pacote = intent.getLongExtra(EXTRA_PACOTE, 0)
         when {
+            intent.getStringExtra(EXTRA_LOJA) != null -> destinos.trySend(Destino.AbrirLoja(intent.getStringExtra(EXTRA_LOJA)!!))
             pacote > 0 -> destinos.trySend(Destino.Pacote(pacote))
             intent.getBooleanExtra(EXTRA_AVISOS, false) -> destinos.trySend(Destino.Avisos)
             intent.action == Intent.ACTION_SEND -> {
@@ -69,5 +70,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PACOTE = "pacote_id"
         const val EXTRA_AVISOS = "abrir_avisos"
+        const val EXTRA_LOJA = "abrir_loja"
     }
 }

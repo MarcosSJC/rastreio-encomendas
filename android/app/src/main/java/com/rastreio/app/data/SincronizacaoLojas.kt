@@ -14,6 +14,7 @@ import com.rastreio.app.data.conexoes.Ultrafarma
 import com.rastreio.app.data.fontes.ConsultaException
 import com.rastreio.app.data.fontes.Evento
 import com.rastreio.app.data.fontes.Samsung
+import com.rastreio.app.data.fontes.VerificacaoException
 import com.rastreio.app.data.local.EventoEntity
 import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
@@ -75,9 +76,20 @@ class SincronizacaoLojas(
     private suspend fun loja(loja: Loja, bloco: suspend () -> Unit) {
         try {
             bloco()
+            // Leu de novo: a verificação (se havia) foi resolvida.
+            config.verificar(loja, false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is VerificacaoException && config.verificar(loja, true)) {
+                // Uma vez só: fica marcada na tela Lojas até a leitura voltar a dar certo.
+                avisos.avisar(
+                    "🛡️ ${loja.nome} pediu uma verificação",
+                    "Toque para abrir a ${loja.nome} e fazer a verificação. Até lá o app não consegue ler as compras de lá.",
+                    emptyList(),
+                    loja = loja,
+                )
+            }
             val erro = when (e) {
                 is ConsultaException -> e.message
                 is IOException -> "Sem resposta da ${loja.nome} — tento de novo depois."
@@ -100,6 +112,7 @@ class SincronizacaoLojas(
     /** Login expirou: a loja volta a "Conectar" e as compras dela mostram o aviso. */
     private suspend fun expirou(loja: Loja) {
         config.conectada(loja, false)
+        config.verificar(loja, false)
         val erro = "Login da ${loja.nome} expirou — conecte de novo em Conectar lojas."
         for (p in dao.todos().filter { daLoja(loja, it) && !it.finalizado && !it.arquivado }) dao.atualizar(p.copy(erro = erro))
     }

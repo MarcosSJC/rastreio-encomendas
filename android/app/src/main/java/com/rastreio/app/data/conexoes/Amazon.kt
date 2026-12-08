@@ -40,7 +40,7 @@ object Amazon {
         if (!nav.navegar(PAGINA_PEDIDOS)) Navegador.naoRespondeu("A Amazon")
         val u = nav.url ?: return null
         if (u.path.orEmpty().contains("validateCaptcha", true)) {
-            Navegador.erro("A Amazon pediu uma verificação — toque em Conectar Amazon e confira.")
+            Navegador.verificacao("A Amazon pediu uma verificação — abra a Amazon em Lojas e faça a verificação.")
         }
         if (!naPaginaDePedidos(u)) return null
         val json = nav.js(SCRIPT_PEDIDOS) ?: "[]"

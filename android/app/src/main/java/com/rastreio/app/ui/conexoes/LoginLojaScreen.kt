@@ -79,6 +79,7 @@ fun LoginLojaScreen(loja: Loja, aoVoltar: () -> Unit) {
             conectado = true
             escopo.launch {
                 config.conectada(loja, true)
+                config.verificar(loja, false) // a página de pedidos abriu: verificação feita (se havia)
                 Navegador.guardarLogin()
                 // Busca as compras da loja recém-conectada (no PC: AtualizarTudoAsync depois de conectar).
                 AtualizacaoWorker.rodarAgora(context)

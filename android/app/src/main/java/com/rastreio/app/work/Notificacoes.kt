@@ -34,12 +34,16 @@ object Notificacoes {
                     PackageManager.PERMISSION_GRANTED
                 )
 
-    /** Toque abre a encomenda (se o aviso é de uma só) ou o histórico de avisos. */
-    fun mostrar(context: Context, avisoId: Long, titulo: String, texto: String, pacoteId: Long?, arquivavel: Boolean = false) {
+    /** Toque abre a loja (verificação pedida), a encomenda (se o aviso é de uma só) ou o histórico de avisos. */
+    fun mostrar(context: Context, avisoId: Long, titulo: String, texto: String, pacoteId: Long?, arquivavel: Boolean = false, loja: String? = null) {
         if (!permitidas(context)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (pacoteId != null) putExtra(MainActivity.EXTRA_PACOTE, pacoteId) else putExtra(MainActivity.EXTRA_AVISOS, true)
+            when {
+                loja != null -> putExtra(MainActivity.EXTRA_LOJA, loja)
+                pacoteId != null -> putExtra(MainActivity.EXTRA_PACOTE, pacoteId)
+                else -> putExtra(MainActivity.EXTRA_AVISOS, true)
+            }
         }
         val pending = PendingIntent.getActivity(
             context,

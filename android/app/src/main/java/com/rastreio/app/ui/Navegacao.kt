@@ -35,6 +35,8 @@ import kotlinx.serialization.Serializable
 sealed interface Destino {
     data class Pacote(val id: Long) : Destino
     data object Avisos : Destino
+    /** Aviso de verificação pedida: abre a loja no app para a pessoa resolver. */
+    data class AbrirLoja(val nome: String) : Destino
     data class Adicionar(val texto: String) : Destino
 }
 
@@ -47,6 +49,7 @@ fun Navegacao(destinos: Flow<Destino>) {
             when (d) {
                 is Destino.Pacote -> nav.navigate(DetalheRota(d.id)) { launchSingleTop = true }
                 Destino.Avisos -> nav.navigate(AvisosRota) { launchSingleTop = true }
+                is Destino.AbrirLoja -> nav.navigate(LoginLojaRota(d.nome)) { launchSingleTop = true }
                 is Destino.Adicionar -> nav.navigate(AdicionarRota(texto = d.texto))
             }
         }

@@ -1,6 +1,7 @@
 package com.rastreio.app.data
 
 import android.content.Context
+import com.rastreio.app.data.conexoes.Loja
 import com.rastreio.app.data.fontes.Email
 import com.rastreio.app.data.fontes.Telegram
 import com.rastreio.app.data.local.AvisoDao
@@ -19,12 +20,12 @@ class AvisosRepository(
     val todos = dao.observarTodos()
     val naoLidos = dao.observarNaoLidos()
 
-    suspend fun avisar(titulo: String, texto: String, pacotes: List<Long>, arquivavel: Boolean = false) {
+    suspend fun avisar(titulo: String, texto: String, pacotes: List<Long>, arquivavel: Boolean = false, loja: Loja? = null) {
         val refs = if (pacotes.isEmpty()) "" else pacotes.joinToString(",", prefix = ",", postfix = ",")
         val id = dao.inserir(AvisoEntity(quando = System.currentTimeMillis(), titulo = titulo, texto = texto, refs = refs))
         dao.limitar()
         val c = config.atual()
-        if (c.notificacoes) Notificacoes.mostrar(context, id, titulo, texto, pacotes.singleOrNull(), arquivavel)
+        if (c.notificacoes) Notificacoes.mostrar(context, id, titulo, texto, pacotes.singleOrNull(), arquivavel, loja?.name)
         if (c.telegramPronto) {
             // Não segura a atualização esperando o Telegram.
             escopo.launch { Telegram.enviarNaFila(c.telegramToken, c.telegramChat, "$titulo\n$texto") }

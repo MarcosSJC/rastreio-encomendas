@@ -20,7 +20,10 @@ import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /** Erro com mensagem curta para mostrar ao usuário. */
-class ConsultaException(message: String) : Exception(message)
+open class ConsultaException(message: String) : Exception(message)
+
+/** A loja pediu uma verificação anti-robô (captcha): só a pessoa resolve, abrindo a loja no app. */
+class VerificacaoException(message: String) : ConsultaException(message)
 
 /** Um evento do histórico de rastreio. [semHora]: a transportadora só informa o dia (Azul Cargo). */
 data class Evento(val quando: Long, val descricao: String, val semHora: Boolean = false)
