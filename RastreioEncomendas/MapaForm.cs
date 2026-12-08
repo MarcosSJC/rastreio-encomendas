@@ -29,9 +29,14 @@ internal sealed class MapaForm : Form
       // sobe até o container do mapa que tem tamanho próprio (o .gm-style fica dentro de alguns divs do componente)
       while (mapa.parentElement && mapa.parentElement !== document.body
              && mapa.parentElement.getBoundingClientRect().height - mapa.getBoundingClientRect().height < 4) mapa = mapa.parentElement;
-      if (mapa.dataset.rastreio === 'sozinho') return 'ok';
+      // a página "acha" que a tela tem 1400 px: o mapa ocupa só a largura real da janela
+      const w = (window.__rastreioLargura || innerWidth) + 'px';
+      if (mapa.dataset.rastreio === 'sozinho') {
+        if (mapa.style.width !== w) { mapa.style.setProperty('width', w, 'important'); dispatchEvent(new Event('resize')); }
+        return 'ok';
+      }
       mapa.dataset.rastreio = 'sozinho';
-      const cheio = (e) => { for (const [k, v] of [['display','block'],['position','fixed'],['inset','0'],['width','100vw'],['height','100vh'],['max-width','none'],['max-height','none'],['margin','0'],['padding','0'],['z-index','2147483647'],['border-radius','0']]) e.style.setProperty(k, v, 'important'); };
+      const cheio = (e) => { for (const [k, v] of [['display','block'],['position','fixed'],['inset','0'],['width',w],['height','100vh'],['max-width','none'],['max-height','none'],['margin','0'],['padding','0'],['z-index','2147483647'],['border-radius','0']]) e.style.setProperty(k, v, 'important'); };
       let e = mapa;
       while (e && e !== document.body) {
         if (e.parentElement) for (const irmao of e.parentElement.children) if (irmao !== e && irmao.tagName !== 'SCRIPT' && irmao.tagName !== 'STYLE') irmao.style.setProperty('visibility', 'hidden', 'important');
@@ -66,32 +71,6 @@ internal sealed class MapaForm : Form
     })()
     """;
 
-  /// <summary>
-  ///     Roda antes da página: faz o JavaScript dela achar que a tela tem 1400 px de largura (o mapa só existe no
-  ///     layout largo; sem isso, ao voltar o zoom normal a página troca para o layout estreito e tira o mapa).
-  /// </summary>
-  private const string Largura = """
-    (() => {
-      const L = 1400;
-      try {
-        for (const [o, n] of [[window, 'innerWidth'], [window, 'outerWidth'], [screen, 'width'], [screen, 'availWidth']])
-          Object.defineProperty(o, n, { get: () => L, configurable: true });
-        const mm = window.matchMedia.bind(window);
-        window.matchMedia = (q) => {
-          if (!/(min|max)-width/.test(q) || /height|orientation|resolution/.test(q)) return mm(q);
-          const ok = q.split(',').some(p => {
-            let r = true;
-            p.replace(/\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)/g, (_, t, v) => { if (t === 'min' ? L < +v : L > +v) r = false; });
-            return r && !/not/.test(p);
-          });
-          const real = mm(q);
-          return { matches: ok, media: q, onchange: null, addListener () {}, removeListener () {},
-                   addEventListener () {}, removeEventListener () {}, dispatchEvent: () => false, __proto__: real };
-        };
-      } catch (e) { }
-    })()
-    """;
-
   /// <summary>Liga o zoom (roda do mouse sem Ctrl, duplo clique, botões + / −) nos mapas guardados.</summary>
   private const string Zoom = """
     (() => {
@@ -116,8 +95,6 @@ internal sealed class MapaForm : Form
   private readonly System.Windows.Forms.Timer _procura = new () { Interval = 1500 };
   private int _tentativas;
   private bool _achou;        // o mapa já apareceu nesta página
-  private bool _zoomUmFalhou; // no zoom normal a página tirou o mapa: fica no afastado
-  private double _afastado = 1;
 
   internal MapaForm (Form dono, Icon? icone, string titulo, string pagina)
   {
@@ -169,11 +146,11 @@ internal sealed class MapaForm : Form
     {
       await _web.EnsureCoreWebView2Async (await MercadoLivre.AmbienteAsync ());
       _web.CoreWebView2.NewWindowRequested += (_, a) => a.Handled = true; // links ficam aqui dentro
-      await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync (Largura);
       await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync (Captura);
-      // O mapa só existe no layout largo da página: "afasta" (zoom pequeno) para a página achar que a tela é larga.
-      _afastado = Math.Max (0.25, _web.Width / (1300.0 * DeviceDpi / 96.0));
-      _web.ZoomFactor = _afastado;
+      // O mapa só existe no layout largo da página: o navegador da janela finge uma tela de 1400 px (sem diminuir
+      // nada); depois o mapa é esticado só até a largura real da janela.
+      await Emular ();
+      _web.SizeChanged += async (_, _) => await Emular ();
       _web.CoreWebView2.NavigationCompleted += (_, _) =>
       {
         _tentativas = 0;
@@ -191,11 +168,25 @@ internal sealed class MapaForm : Form
     }
   }
 
-  /// <summary>Vigia o mapa o tempo todo: isola quando aparece; se sumir (a página refez o layout), afasta de novo.</summary>
+  /// <summary>Tela "larga" para a página (1400 px), com a altura real da janela, sem zoom.</summary>
+  private async Task Emular ()
+  {
+    if (_web.CoreWebView2 is null || _web.ClientSize.Width == 0)
+      return;
+    var escala = DeviceDpi / 96.0;
+    var largura = (int)(_web.ClientSize.Width / escala);
+    var altura = (int)(_web.ClientSize.Height / escala);
+    await _web.CoreWebView2.CallDevToolsProtocolMethodAsync ("Emulation.setDeviceMetricsOverride",
+        $"{{\"width\":1400,\"height\":{altura},\"deviceScaleFactor\":0,\"mobile\":false,\"screenWidth\":1400,\"screenHeight\":{altura}}}");
+    await _web.CoreWebView2.ExecuteScriptAsync ($"window.__rastreioLargura = {largura}");
+  }
+
+  /// <summary>Vigia o mapa o tempo todo: isola quando aparece e de novo se a página refizer a tela.</summary>
   private async Task ProcurarMapaAsync ()
   {
     if (_web.CoreWebView2 is null)
       return;
+    await _web.CoreWebView2.ExecuteScriptAsync ($"window.__rastreioLargura = {(int)(_web.ClientSize.Width / (DeviceDpi / 96.0))}");
     var r = await _web.CoreWebView2.ExecuteScriptAsync (SoMapa);
     if (r.Contains ("ok"))
     {
@@ -203,27 +194,15 @@ internal sealed class MapaForm : Form
       await _web.CoreWebView2.ExecuteScriptAsync (Zoom);
       _procura.Interval = 1000;
       _tentativas = 0;
-      if (_achou)
-        return;
       _achou = true;
       _aviso.Visible = false;
-      // Mapa sozinho na tela: tenta o zoom normal (letras do mapa legíveis). Se o mapa sumir, a vigia volta a afastar.
-      if (!_zoomUmFalhou && _afastado < 0.99)
-        _web.ZoomFactor = 1;
       return;
     }
     if (_achou)
     {
-      // O mapa sumiu: no zoom normal é a página que trocou de layout; volta o afastado e não tenta mais o normal.
       _achou = false;
-      if (_web.ZoomFactor > _afastado + 0.01)
-      {
-        _zoomUmFalhou = true;
-        _web.ZoomFactor = _afastado;
-      }
       _aviso.Text = "Procurando o mapa…";
       _aviso.Visible = true;
-      _procura.Interval = 1000;
       return;
     }
     if (++_tentativas == 20)
