@@ -156,7 +156,6 @@ internal sealed class MapaForm : Form
         _tentativas = 0;
         _achou = false;
         _procura.Interval = 1500;
-        _aviso.Text = "Procurando o mapa…";
         _aviso.Visible = true;
         _procura.Start ();
       };
@@ -205,8 +204,12 @@ internal sealed class MapaForm : Form
       _aviso.Visible = true;
       return;
     }
+    // Às vezes a página carrega sem o mapa e só mostra ao abrir de novo: sem mapa por ~30 s, recarrega.
     if (++_tentativas == 20)
+    {
       _aviso.Text = "O Mercado Livre ainda não mostra o mapa desta entrega." + Environment.NewLine
-                    + "Ele aparece quando o entregador está perto.";
+                    + "Ele aparece quando o entregador está perto. Tentando de novo…";
+      _web.CoreWebView2.Reload ();
+    }
   }
 }
