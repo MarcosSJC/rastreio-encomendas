@@ -17,6 +17,8 @@ internal sealed class MainForm : Form
   private bool _ajustandoColunas;
   private readonly Label _tituloHistorico = new ();
   private readonly ToolTip _dicas = new ();
+  private readonly Button _botaoAoVivo = new ();
+  private MapaForm? _mapa;
   private readonly Button _atualizar = new ();
   private readonly Label _status = new ();
   private readonly System.Windows.Forms.Timer _timer = new ();
@@ -633,8 +635,22 @@ internal sealed class MainForm : Form
     linhaHistorico.ColumnStyles.Add (new ColumnStyle (SizeType.Percent, 100));
     linhaHistorico.ColumnStyles.Add (new ColumnStyle (SizeType.AutoSize));
     linhaHistorico.Controls.Add (_tituloHistorico, 0, 0);
+    // Mercado Livre, saiu para entrega: abre o mapa do entregador colado à direita.
+    _botaoAoVivo.Text = "📍  VER AO VIVO";
+    _botaoAoVivo.AutoSize = true;
+    _botaoAoVivo.Padding = new Padding (10, 0, 10, 0);
+    _botaoAoVivo.Margin = new Padding (0, 0, 8, 0);
+    _botaoAoVivo.MinimumSize = new Size (0, Px (32)); // mesma altura dos A−/A+
+    _botaoAoVivo.Font = new Font ("Segoe UI Semibold", 10f);
+    _botaoAoVivo.Cursor = Cursors.Hand;
+    _botaoAoVivo.Visible = false;
+    Theme.StyleAccentButton (_botaoAoVivo);
+    _botaoAoVivo.Click += (_, _) => AbrirMapa ();
     var fonteHistorico = BotoesFonte (() => _historico);
     fonteHistorico.Margin = new Padding (8, 8, 0, 4);
+    // Mesma fileira dos A−/A+ (mesma altura e alinhamento).
+    fonteHistorico.Controls.Add (_botaoAoVivo);
+    fonteHistorico.Controls.SetChildIndex (_botaoAoVivo, 0);
     linhaHistorico.Controls.Add (fonteHistorico, 1, 0);
     raiz.Controls.Add (linhaHistorico);
 
@@ -1125,6 +1141,22 @@ internal sealed class MainForm : Form
     AtualizarBotaoConexoes ();
   }
 
+  /// <summary>Abre (ou fecha, se já está aberto) o mapa do entregador da compra selecionada.</summary>
+  private void AbrirMapa ()
+  {
+    // O mapa fica na página da compra (a do clique duplo), não na do envio.
+    if (_lista.SelectedItems.Count == 0 || _lista.SelectedItems[0].Tag is not Pacote p || (p.Link ?? p.LinkEnvio) is not { } link)
+      return;
+    var mesmo = _mapa is { IsDisposed: false } && _mapa.Tag == p;
+    _mapa?.Close ();
+    _mapa = null;
+    if (mesmo)
+      return;
+    _mapa = new MapaForm (this, Icon, "Entregador ao vivo — " + Nome (p), link) { Tag = p };
+    _mapa.FormClosed += (s, _) => { if (_mapa == s) _mapa = null; };
+    _mapa.Show ();
+  }
+
   /// <summary>Botões "A−" / "A+" que mudam a letra de uma tabela (guardado por tabela).</summary>
   private FlowLayoutPanel BotoesFonte (Func<ListView> alvo)
   {
@@ -1136,6 +1168,7 @@ internal sealed class MainForm : Form
     foreach (var (texto, passo, dica) in new[] { ("A−", -1f, "Diminuir a letra da tabela"), ("A+", 1f, "Aumentar a letra da tabela") })
     {
       var b = new Button { Text = texto, AutoSize = true, Padding = new Padding (6, 0, 6, 0), Margin = new Padding (0, 0, 4, 0),
+        MinimumSize = new Size (0, Px (32)),
         Font = new Font ("Segoe UI Semibold", 10f), Cursor = Cursors.Hand };
       Theme.StyleOutlineButton (b);
       _dicas.SetToolTip (b, dica);
@@ -1718,6 +1751,7 @@ internal sealed class MainForm : Form
     if (_lista.SelectedItems.Count > 0 && _lista.SelectedItems[0].Tag is Pacote p)
     {
       _tituloHistorico.Text = $"Histórico — {(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)} ({p.Transportadora})";
+      _botaoAoVivo.Visible = p.AoVivo && p.LinkEnvio is not null && !p.Finalizado;
       var itens = new ListViewItem[p.Eventos.Count];
       for (var i = 0; i < itens.Length; i++)
         itens[i] = new ListViewItem (new[] { p.Eventos[i].QuandoTexto, p.Eventos[i].Descricao })
@@ -1729,6 +1763,7 @@ internal sealed class MainForm : Form
     else
     {
       _tituloHistorico.Text = "Histórico";
+      _botaoAoVivo.Visible = false;
     }
     _historico.EndUpdate ();
     AjustarColunas ();
@@ -1736,7 +1771,9 @@ internal sealed class MainForm : Form
     // O título ficava com a largura de quando a janela estava escondida ("Hist…").
     if (_raiz is { } r)
       _tituloHistorico.Width = r.DisplayRectangle.Width - _tituloHistorico.Margin.Horizontal
-                               - (_tituloHistorico.Parent is TableLayoutPanel t && t.Controls.Count > 1 ? t.Controls[1].Width + Px (8) : 0);
+                               - (_tituloHistorico.Parent is TableLayoutPanel t
+                                   ? t.Controls.Cast<Control> ().Where (c => c != _tituloHistorico && c.Visible).Sum (c => c.Width + c.Margin.Horizontal)
+                                   : 0);
   }
 
 
@@ -2073,11 +2110,14 @@ internal sealed class MainForm : Form
     {
       try
       {
-        var etapas = await MercadoLivre.EtapasAsync (Handle, p.Link!);
-        if (etapas.Count > 0)
-        {
-          p.Eventos = JuntarEtapasMl (etapas, p.Eventos);
-        }
+        var envio = await MercadoLivre.EtapasAsync (Handle, p.Link!);
+        if (envio.Etapas.Count > 0)
+          p.Eventos = JuntarEtapasMl (envio.Etapas, p.Eventos);
+        p.LinkEnvio = envio.Link ?? p.LinkEnvio;
+        // Saiu para entrega: o Mercado Livre mostra o entregador no mapa → botão "VER AO VIVO" e um aviso.
+        if (envio.AoVivo && !p.AoVivo && p.LinkEnvio is not null)
+          Avisar ("🚚 Entregador a caminho — " + Nome (p), "Clique na compra e em \"VER AO VIVO\" para ver no mapa.", new[] { RefPacote (p) });
+        p.AoVivo = envio.AoVivo && p.LinkEnvio is not null;
       }
       catch
       {
@@ -2090,6 +2130,7 @@ internal sealed class MainForm : Form
     foreach (var p in doMl.Where (p => !p.Finalizado && !ativos.Contains (p.Codigo)))
     {
       p.Finalizado = true;
+      p.AoVivo = false;
       p.Erro = null;
       p.Eventos.Insert (0, new Evento (agora, "Entregue / concluída no Mercado Livre"));
     }

@@ -7,6 +7,9 @@ using Microsoft.Web.WebView2.Core;
 namespace RastreioEncomendas;
 
 /// <summary>Uma compra em andamento lida da página "Minhas compras" do Mercado Livre.</summary>
+/// <summary>Página do envio: etapas, o endereço dela e se o entregador já saiu (mapa ao vivo).</summary>
+internal sealed record EnvioMl (List<Evento> Etapas, string? Link, bool AoVivo);
+
 internal sealed record CompraMl (string Id, string Titulo, string Status, string Previsao, string? Link);
 
 /// <summary>
@@ -68,7 +71,7 @@ internal static class MercadoLivre
   ///     Etapas do envio com data e hora reais, lidas da página "detalhe do envio" (bloco "story" dentro da página).
   ///     O link da compra (/status) é aberto e, se ele não trouxer as etapas, segue para a página do envio.
   /// </summary>
-  internal static async Task<List<Evento>> EtapasAsync (IntPtr janela, string link)
+  internal static async Task<EnvioMl> EtapasAsync (IntPtr janela, string link)
   {
     var amb = await AmbienteAsync ();
     var ctl = await amb.CreateCoreWebView2ControllerAsync (janela);
@@ -76,11 +79,19 @@ internal static class MercadoLivre
     {
       ctl.IsVisible = false;
       var web = ctl.CoreWebView2;
+      string? envio = null;
       var html = await HtmlAsync (web, link);
+      if (html is not null && html.Contains ("\"story\":[", StringComparison.Ordinal))
+        envio = web.Source;
       if (html is not null && !html.Contains ("\"story\":[", StringComparison.Ordinal)
           && Regex.Match (html, @"shipments(?:\\u002F|/)(?:v2(?:\\u002F|/))?(\d{6,})(?:\\u002F|/)") is { Success: true } m)
-        html = await HtmlAsync (web, $"https://myaccount.mercadolivre.com.br/shipments/{m.Groups[1].Value}/detail");
-      return html is null ? new () : LerEtapas (html);
+      {
+        envio = $"https://myaccount.mercadolivre.com.br/shipments/{m.Groups[1].Value}/detail";
+        html = await HtmlAsync (web, envio);
+      }
+      return html is null
+          ? new EnvioMl (new (), envio, false)
+          : new EnvioMl (LerEtapas (html), envio, html.Contains ("\"shipment_substatus\":\"out_for_delivery\"", StringComparison.Ordinal));
     }
     finally
     {

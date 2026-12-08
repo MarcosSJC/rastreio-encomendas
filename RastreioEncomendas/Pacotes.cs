@@ -25,6 +25,12 @@ internal sealed class Pacote
   /// <summary>Link da página do pedido (Mercado Livre, Samsung).</summary>
   public string? Link { get; set; }
 
+  /// <summary>Mercado Livre: página do envio (detalhe com o mapa).</summary>
+  public string? LinkEnvio { get; set; }
+
+  /// <summary>Mercado Livre: saiu para entrega — a página do envio mostra o entregador no mapa.</summary>
+  public bool AoVivo { get; set; }
+
   /// <summary>Código de rastreio da transportadora quando o código do app é o pedido (Amazon: "TBR…").</summary>
   public string? Rastreio { get; set; }
 
