@@ -1216,7 +1216,7 @@ internal sealed class MainForm : Form
         lv.Items[fim].EnsureVisible ();
       };
     lv.HideSelection = false;
-    lv.HeaderStyle = (lv == _lista || lv == _portaria || lv == _avisosLista) ? ColumnHeaderStyle.Clickable : ColumnHeaderStyle.Nonclickable;
+    lv.HeaderStyle = ColumnHeaderStyle.Clickable; // botão direito no título abre o menu (no histórico: alinhamento)
     lv.BorderStyle = BorderStyle.FixedSingle;
     lv.Margin = new Padding (0);
 
