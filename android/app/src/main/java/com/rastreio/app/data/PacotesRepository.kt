@@ -14,6 +14,8 @@ import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.inclui
 import com.rastreio.app.modelo.nome
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -125,10 +127,15 @@ class PacotesRepository(
                 p.id to (ev.map(::chaveEvento).toSet() to (ev.maxOfOrNull { it.quando } ?: Long.MIN_VALUE))
             }
 
-            // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
-            lojas.antes(c)
-            for (p in dao.todos().filter { !it.arquivado && !it.entregue && !lojas.daConta(it) }) consultar(p)
-            lojas.depois(c)
+            // Tudo ao mesmo tempo (como o PC): as lojas e a consulta de cada código avulso. Nada depende de outra
+            // parte, então a atualização leva o tempo da mais lenta, não a soma.
+            cronometrar("Tudo") {
+                coroutineScope {
+                    launch { lojas.todas(c) }
+                    val avulsos = dao.todos().filter { !it.arquivado && !it.entregue && !lojas.daConta(it) }
+                    launch { cronometrar("Códigos avulsos (${avulsos.size})") { coroutineScope { for (p in avulsos) launch { consultar(p) } } } }
+                }
+            }
             config.atualizadoAgora()
 
             for (p in dao.todos()) {

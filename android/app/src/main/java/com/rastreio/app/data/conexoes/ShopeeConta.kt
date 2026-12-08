@@ -99,7 +99,7 @@ object ShopeeConta {
 
         val compras = mutableListOf<CompraShopee>()
         for (pedido in pedidos) {
-            val json = capturar(nav, linkDoPedido(pedido), API_DETALHE) ?: continue
+            val json = capturar(nav, linkDoPedido(pedido), API_DETALHE, pedido) ?: continue
             val data = caminho(Json.parseToJsonElement(json), "data") ?: continue
             ler(data, pedido)?.let { compras += it }
         }
@@ -155,12 +155,15 @@ object ShopeeConta {
         return atual
     }
 
-    /** Abre a página e espera a resposta da API que a própria página chama. */
-    private suspend fun capturar(nav: Navegador, url: String, api: String): String? {
-        nav.limparRespostas()
-        nav.navegar(url)
-        // Se cair no login, a resposta nunca vem: desiste logo depois que a página carregar.
-        if (nav.url?.path.orEmpty().contains("login", true)) return null
-        return nav.esperarResposta(20_000) { it.contains(api, true) }?.corpo
-    }
+    /**
+     * Abre a página e pega a resposta da API que a própria página chama assim que ela chega (como o PC, sem
+     * esperar a página inteira). Se cair no login, a resposta nunca vem: desiste logo depois que a página carregar.
+     */
+    private suspend fun capturar(nav: Navegador, url: String, api: String, pedido: String? = null): String? =
+        // Caiu no login ou na verificação anti-robô (/verify/captcha): a resposta nunca vem, desiste logo que a
+        // página carregar (quem chamou explica qual dos dois foi).
+        nav.abrirECapturar(url, 20_000, desistir = { nav.url?.path.orEmpty().let { it.contains("login", true) || it.contains("/verify/", true) } }) {
+            // Sem esperar a página, uma resposta atrasada do pedido anterior não pode ser lida como a deste.
+            it.contains(api, true) && (pedido == null || !it.contains("order_id=") || it.contains("order_id=$pedido"))
+        }?.corpo
 }

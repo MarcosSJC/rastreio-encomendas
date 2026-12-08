@@ -19,7 +19,10 @@ import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.Lojas
 import com.rastreio.app.modelo.nome
+import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.LocalDate
 
@@ -40,18 +43,14 @@ class SincronizacaoLojas(
             p.chave?.startsWith("shopee:") == true ||
             (p.transportadora == Lojas.SAMSUNG && p.chave == null)
 
-    /** Lido antes das consultas pelo código: portaria (o que mais interessa), Shopee e Samsung. */
-    suspend fun antes(c: Config) {
-        if (c.conectada(Loja.PORTARIA)) loja(Loja.PORTARIA) { portaria(c) }
-        if (c.conectada(Loja.SHOPEE)) loja(Loja.SHOPEE) { shopee(c) }
-        if (c.conectada(Loja.SAMSUNG)) loja(Loja.SAMSUNG) { samsung(c) }
-    }
-
-    suspend fun depois(c: Config) {
-        if (c.conectada(Loja.MERCADO_LIVRE)) loja(Loja.MERCADO_LIVRE) { mercadoLivre(c) }
-        if (c.conectada(Loja.RASTREAE)) loja(Loja.RASTREAE) { rastreae(c) }
-        if (c.conectada(Loja.AMAZON)) loja(Loja.AMAZON) { amazon(c) }
-        if (c.conectada(Loja.ULTRAFARMA)) loja(Loja.ULTRAFARMA) { ultrafarma(c) }
+    /**
+     * Lê todas as lojas conectadas ao mesmo tempo (como o AtualizarTudoAsync do PC com Task.WhenAll): cada uma
+     * tem o seu navegador escondido e só mexe nas compras dela, então o total é o tempo da mais lenta, não a soma.
+     */
+    suspend fun todas(c: Config) = coroutineScope {
+        for (l in Loja.entries) {
+            if (c.conectada(l)) launch { cronometrar(l.nome) { so(l, c) } }
+        }
     }
 
     /** A loja de onde vem uma compra de conta (para o Atualizar do detalhe ler só ela). */
@@ -437,4 +436,14 @@ class SincronizacaoLojas(
 
     private fun inicioDoDia(millis: Long) =
         Datas.millis(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+}
+
+/** Roda [bloco] e anota no registro quanto tempo levou (para comparar as partes da atualização). */
+internal suspend fun <T> cronometrar(parte: String, bloco: suspend () -> T): T {
+    val inicio = System.currentTimeMillis()
+    try {
+        return bloco()
+    } finally {
+        Log.i("Atualizacao", "$parte: ${System.currentTimeMillis() - inicio} ms")
+    }
 }

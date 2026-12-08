@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -85,6 +87,48 @@ class Navegador private constructor(private val web: WebView) {
             }
         }
         throw java.io.InterruptedIOException("sem resposta")
+    }
+
+    /**
+     * Abre a página e devolve a primeira resposta capturada que passe no [filtro] assim que ela chegar, sem esperar
+     * a página terminar de carregar (a Shopee: a lista de compras chega bem antes do fim da página). Se a página
+     * carregar antes, espera mais [depois] ms, a não ser que [desistir] diga que não adianta (caiu no login).
+     */
+    suspend fun abrirECapturar(endereco: String, depois: Long, desistir: () -> Boolean, filtro: (String) -> Boolean): Resposta? {
+        limparRespostas()
+        val pronto = CompletableDeferred<Unit>()
+        carregou = pronto
+        web.loadUrl(endereco)
+        // Até a página carregar (no máximo 40 s): a resposta, ou null quando carregou primeiro.
+        var carregouPrimeiro = false
+        val r = withTimeoutOrNull(40_000) {
+            while (true) {
+                val proxima = select<Resposta?> {
+                    respostas.onReceive { it }
+                    pronto.onAwait { null }
+                }
+                if (proxima == null) {
+                    carregouPrimeiro = true
+                    break
+                }
+                if (filtro(proxima.url) && proxima.status == 200) return@withTimeoutOrNull proxima
+            }
+            null
+        }
+        if (r != null) return r
+        if (!carregouPrimeiro) return null
+        // Carregou sem a resposta: espera mais um pouco, conferindo a cada meio segundo se a página foi parar
+        // onde a resposta nunca vem (a Shopee carrega as compras e só depois pula para a verificação).
+        val limite = System.currentTimeMillis() + depois
+        while (System.currentTimeMillis() < limite) {
+            if (desistir()) return null
+            val proxima = select<Resposta?> {
+                respostas.onReceive { it }
+                onTimeout(500) { null }
+            }
+            if (proxima != null && filtro(proxima.url) && proxima.status == 200) return proxima
+        }
+        return null
     }
 
     /** Esquece as respostas capturadas até agora. */
