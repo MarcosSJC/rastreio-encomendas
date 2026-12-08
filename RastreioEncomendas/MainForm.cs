@@ -313,6 +313,11 @@ internal sealed class MainForm : Form
       MostrarJanela ();
       return;
     }
+    if (m.Msg == Program.MensagemSair && Program.MensagemSair != 0)
+    {
+      Sair ();
+      return;
+    }
     base.WndProc (ref m);
   }
 
