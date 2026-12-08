@@ -100,7 +100,6 @@ import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.icone
 import com.rastreio.app.modelo.nome
-import com.rastreio.app.modelo.podeArquivar
 import com.rastreio.app.modelo.textoStatus
 import com.rastreio.app.ui.comum.AcoesPacote
 import com.rastreio.app.ui.comum.DialogoRenomear
@@ -352,12 +351,11 @@ private fun BarraDeSelecao(
             if (selecionados.size < todos.size) {
                 IconButton(onClick = aoMarcarTodos) { Icon(Icons.Outlined.SelectAll, contentDescription = "Selecionar todas") }
             }
-            // Arquivar só quando todas as marcadas podem (entregues ou faturadas); desarquivar quando todas já estão.
-            when {
-                selecionados.all { it.arquivado } ->
-                    IconButton(onClick = { aoArquivar(false) }) { Icon(Icons.Outlined.Unarchive, contentDescription = "Desarquivar") }
-                selecionados.none { it.arquivado } && selecionados.all { it.podeArquivar } ->
-                    IconButton(onClick = { aoArquivar(true) }) { Icon(Icons.Outlined.Archive, contentDescription = "Arquivar") }
+            // Desarquivar quando todas as marcadas já estão arquivadas; senão, arquivar (qualquer uma).
+            if (selecionados.all { it.arquivado }) {
+                IconButton(onClick = { aoArquivar(false) }) { Icon(Icons.Outlined.Unarchive, contentDescription = "Desarquivar") }
+            } else {
+                IconButton(onClick = { aoArquivar(true) }) { Icon(Icons.Outlined.Archive, contentDescription = "Arquivar") }
             }
             IconButton(onClick = aoExcluir) { Icon(Icons.Outlined.Delete, contentDescription = "Excluir") }
         },

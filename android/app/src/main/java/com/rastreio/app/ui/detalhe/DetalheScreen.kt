@@ -69,7 +69,6 @@ import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.icone
 import com.rastreio.app.modelo.nome
-import com.rastreio.app.modelo.podeArquivar
 import com.rastreio.app.modelo.textoStatus
 import com.rastreio.app.ui.comum.AcoesPacote
 import com.rastreio.app.ui.comum.DialogoRenomear

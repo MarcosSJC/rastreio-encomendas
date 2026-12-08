@@ -48,8 +48,6 @@ class SituacaoTest {
         assertTrue(p("Entregue ao destinatário").entregue)
         assertTrue(p("qualquer", finalizado = true).entregue)
         assertFalse(p("Saiu para entrega").entregue)
-        assertTrue(p("Faturado").podeArquivar)
-        assertFalse(p("Em trânsito").podeArquivar)
         assertTrue(p("Cancelado pelo vendedor").cancelado)
         assertEquals("🚚", p("Em trânsito").icone)
         assertEquals("Consultando…", p(null).textoStatus)

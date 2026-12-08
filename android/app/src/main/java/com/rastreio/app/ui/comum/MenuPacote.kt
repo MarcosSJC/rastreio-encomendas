@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.nome
-import com.rastreio.app.modelo.podeArquivar
 import com.rastreio.app.modelo.textoStatus
 import kotlinx.coroutines.launch
 
@@ -81,10 +80,8 @@ fun ItensDoPacote(p: PacoteEntity, acoes: AcoesPacote, fechar: () -> Unit) {
         DropdownMenuItem(text = { Text("Copiar código da transportadora ($codigo)") }, onClick = { fechar(); acoes.copiar(codigo) })
     }
     DropdownMenuItem(text = { Text("Renomear") }, onClick = { fechar(); acoes.renomear(p) })
-    val pode = p.arquivado || p.podeArquivar
     DropdownMenuItem(
-        text = { Text(if (p.arquivado) "Desarquivar" else if (pode) "Arquivar" else "Arquivar — só entregues ou faturados") },
-        enabled = pode,
+        text = { Text(if (p.arquivado) "Desarquivar" else "Arquivar") },
         onClick = { fechar(); acoes.arquivar(p) },
     )
     DropdownMenuItem(text = { Text("Excluir") }, onClick = { fechar(); acoes.excluir(p) })

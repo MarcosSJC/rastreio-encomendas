@@ -12,10 +12,6 @@ val PacoteEntity.entregue: Boolean
 val PacoteEntity.cancelado: Boolean
     get() = ultimoEvento?.startsWith("Cancelad", ignoreCase = true) == true
 
-/** Só arquiva o que já foi entregue ou está "Faturado"; o resto só pode ser excluído. */
-val PacoteEntity.podeArquivar: Boolean
-    get() = entregue || ultimoEvento.equals("Faturado", ignoreCase = true)
-
 val PacoteEntity.nome: String
     get() = apelido.ifBlank { codigo }
 
