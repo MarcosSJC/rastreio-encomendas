@@ -13,6 +13,8 @@ import com.rastreio.app.ui.Destino
 import com.rastreio.app.ui.Navegacao
 import com.rastreio.app.ui.comum.CodigoLido
 import com.rastreio.app.ui.theme.RastreioTheme
+import com.rastreio.app.ui.theme.temaEscuro
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -21,7 +23,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A barra de cima é roxa: ícones de status sempre claros.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (savedInstanceState == null) tratar(intent)
 
@@ -29,6 +30,16 @@ class MainActivity : ComponentActivity() {
         val fluxo = destinos.receiveAsFlow()
         setContent {
             val c by config.collectAsStateWithLifecycle(initialValue = Config())
+            // Ícones da barra de status: escuros sobre o degradê claro; claros no escuro e nas cores do sistema
+            // (lá a barra de cima é colorida).
+            val iconesEscuros = !temaEscuro(c.tema) && !c.coresDoSistema
+            DisposableEffect(iconesEscuros) {
+                val transparente = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = if (iconesEscuros) SystemBarStyle.light(transparente, transparente) else SystemBarStyle.dark(transparente),
+                )
+                onDispose {}
+            }
             RastreioTheme(tema = c.tema, coresDoSistema = c.coresDoSistema) {
                 Navegacao(fluxo)
             }

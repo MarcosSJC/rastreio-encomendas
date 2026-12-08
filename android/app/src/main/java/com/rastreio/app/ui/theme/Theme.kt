@@ -27,41 +27,49 @@ private val PrimaryVariant = Color(0xFF3700B3)
 private val Delivered = Color(0xFF00897B)
 private val ErrorRed = Color(0xFFC62828)
 private val Ciano = Color(0xFF09F8E3)
-private val FundoEscuro = Color(0xFF1F1A30)
-private val FundoEscuroBaixo = Color(0xFF1F1A30)
 
-// Claro no mesmo estilo do escuro: barra roxo-escuro, fundo lavanda bem clara e destaques em verde-água
-// (o ciano do escuro é claro demais para texto sobre branco).
-private val Agua = Color(0xFF00A396)
-private val TextoClaro = Color(0xFF1F1A30)
+// Escuro "Noite" (o mesmo degradê do widget): índigo no alto, quase preto no meio, verde-água embaixo.
+private val NoiteAlto = Color(0xFF312E81)
+private val NoiteMeio = Color(0xFF1E1B4B)
+private val NoiteBaixo = Color(0xFF0F766E)
+
+// Claro "Noite clara": o par do escuro, com o mesmo degradê em tons suaves (lavanda-índigo puxando para
+// verde-água), cartões de vidro branco e botões em índigo (principal) e verde-água (secundário).
+private val Indigo = Color(0xFF312E81)
+private val AguaEscura = Color(0xFF0F766E)
+private val TextoClaro = Color(0xFF1E1B4B)
+private val NoiteClaraAlto = Color(0xFFC7D2FE)
+private val NoiteClaraMeio = Color(0xFFE0E7FF)
+private val NoiteClaraBaixo = Color(0xFF99F6E4)
 
 private val Claro = lightColorScheme(
-    primary = Agua,
-    onPrimary = Color(0xFF06201F),
-    primaryContainer = Agua,
-    onPrimaryContainer = Color(0xFF06201F),
-    secondary = Agua,
-    onSecondary = Color(0xFF06201F),
-    secondaryContainer = Color(0xFFCDF5F0),
-    onSecondaryContainer = Color(0xFF00201D),
-    tertiary = Delivered,
+    primary = Indigo,
+    onPrimary = Color.White,
+    primaryContainer = Indigo,
+    onPrimaryContainer = Color.White,
+    secondary = AguaEscura,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCCFBF1),
+    onSecondaryContainer = Color(0xFF042F2C),
+    tertiary = AguaEscura,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFCDF5F0),
-    onTertiaryContainer = Color(0xFF00201C),
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF042F2C),
     error = ErrorRed,
-    background = Color(0xFFF6F4FB),
+    background = NoiteClaraMeio,
     onBackground = TextoClaro,
-    surface = Color.White,
+    // Vidro branco por cima do degradê; menus e caixas de diálogo (surfaceContainer*) ficam opacos.
+    surface = Color(0xB8FFFFFF),
     onSurface = TextoClaro,
-    surfaceVariant = Color(0xFFECE9F5),
-    onSurfaceVariant = Color(0xFF5E5873),
+    surfaceVariant = Color(0x80FFFFFF),
+    onSurfaceVariant = Color(0xFF4A4880),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8F7FC),
-    surfaceContainer = Color(0xFFF2F0F8),
-    surfaceContainerHigh = Color(0xFFECE9F5),
-    surfaceContainerHighest = Color(0xFFE6E2F1),
-    outline = Color(0xFF8C86A0),
-    outlineVariant = Color(0xFFD9D4E8),
+    surfaceContainerLow = Color(0xFFF7F8FF),
+    surfaceContainer = Color(0xFFF1F3FF),
+    surfaceContainerHigh = Color(0xFFEBEEFF),
+    surfaceContainerHighest = Color(0xFFE4E8FF),
+    outline = Color(0xFF7C7FB0),
+    outlineVariant = Color(0x99FFFFFF),
 )
 
 private val Escuro = darkColorScheme(
@@ -79,20 +87,21 @@ private val Escuro = darkColorScheme(
     tertiaryContainer = Color(0xFF14524F),
     onTertiaryContainer = Color(0xFFB8F5EE),
     error = Color(0xFFEF9A9A),
-    // Roxo-escuro azulado (não preto), cartões um tom acima.
-    background = FundoEscuro,
-    onBackground = Color(0xFFECEAF4),
-    surface = Color(0xFF312847),
-    onSurface = Color(0xFFECEAF4),
-    surfaceVariant = Color(0xFF3A314E),
-    onSurfaceVariant = Color(0xFFA9A3BC),
-    surfaceContainerLowest = Color(0xFF241E37),
-    surfaceContainerLow = Color(0xFF2B2440),
-    surfaceContainer = Color(0xFF312847),
-    surfaceContainerHigh = Color(0xFF352D4B),
-    surfaceContainerHighest = Color(0xFF3A314E),
-    outline = Color(0xFF7E7894),
-    outlineVariant = Color(0xFF453C5C),
+    // Fundo no degradê "Noite"; os cartões são vidro translúcido por cima dele. Menus e caixas de diálogo
+    // (surfaceContainer*) ficam opacos, num índigo um tom acima, para o que está atrás não atrapalhar.
+    background = NoiteMeio,
+    onBackground = Color(0xFFEEEFFA),
+    surface = Color(0x1FFFFFFF),
+    onSurface = Color(0xFFEEEFFA),
+    surfaceVariant = Color(0x29FFFFFF),
+    onSurfaceVariant = Color(0xFFBFC2E0),
+    surfaceContainerLowest = Color(0xFF1A1842),
+    surfaceContainerLow = Color(0xFF221F57),
+    surfaceContainer = Color(0xFF282566),
+    surfaceContainerHigh = Color(0xFF2E2B70),
+    surfaceContainerHighest = Color(0xFF34317A),
+    outline = Color(0xFF8A8CB8),
+    outlineVariant = Color(0x33FFFFFF),
 )
 
 /** Cores extras do app: barra de título, destaque de novidade e fundo degradê. */
@@ -129,28 +138,28 @@ fun RastreioTheme(tema: Tema = Tema.SISTEMA, coresDoSistema: Boolean = false, co
     }
     val extras = if (escuro) {
         CoresExtras(
-            barra = if (coresDoSistema) esquema.surfaceContainer else FundoEscuro,
+            // Barra transparente: o degradê sobe até a barra de status.
+            barra = if (coresDoSistema) esquema.surfaceContainer else Color.Transparent,
             noBarra = Color.White,
             novidade = Color(0xFF5C4F22),
             entregue = Color(0xFF4DD9CB),
-            // Cor lisa da referência (roxo-escuro azulado).
             fundo = if (coresDoSistema) {
                 Brush.verticalGradient(listOf(esquema.background, esquema.background))
             } else {
-                Brush.verticalGradient(listOf(FundoEscuro, FundoEscuroBaixo))
+                Brush.linearGradient(listOf(NoiteAlto, NoiteMeio, NoiteBaixo))
             },
         )
     } else {
         CoresExtras(
-            barra = if (coresDoSistema) esquema.primary else FundoEscuro,
-            noBarra = if (coresDoSistema) esquema.onPrimary else Color.White,
+            // Barra transparente com texto escuro: o degradê sobe até a barra de status.
+            barra = if (coresDoSistema) esquema.primary else Color.Transparent,
+            noBarra = if (coresDoSistema) esquema.onPrimary else TextoClaro,
             novidade = Color(0xFFFFF1C2),
             entregue = Delivered,
-            // Lavanda bem clara, puxando para o roxo da barra.
             fundo = if (coresDoSistema) {
                 Brush.verticalGradient(listOf(esquema.background, esquema.background))
             } else {
-                Brush.verticalGradient(listOf(Color(0xFFF6F4FB), Color(0xFFE9E5F5)))
+                Brush.linearGradient(listOf(NoiteClaraAlto, NoiteClaraMeio, NoiteClaraBaixo))
             },
         )
     }

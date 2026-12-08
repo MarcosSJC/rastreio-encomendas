@@ -244,7 +244,8 @@ private fun Cabecalho(p: PacoteEntity, aoCopiar: () -> Unit) {
     val extras = LocalCoresExtras.current
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        // Cartão de vidro (tema Noite) sem sombra: ela aparecia através do vidro.
+            elevation = CardDefaults.cardElevation(defaultElevation = if (MaterialTheme.colorScheme.surface.alpha < 1f) 0.dp else 1.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp)) {

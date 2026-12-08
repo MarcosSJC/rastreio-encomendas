@@ -76,13 +76,21 @@ class EntregasWidget : GlanceAppWidget() {
             todos.filter { !it.arquivado && !it.entregue }
                 .sortedWith(compareBy<PacoteEntity> { ORDEM.indexOf(it.etapa) }.thenByDescending { it.ultimoEventoEm ?: 0L })
 
-        private val FUNDO = Color(0xFF1F1A30)
-        private val CARTAO = Color(0xFF312847)
-        private val TEXTO = Color(0xFFECEAF4)
-        private val SECUNDARIO = Color(0xFFA9A3BC)
-        private val CIANO = Color(0xFF09F8E3)
+    }
 
-        fun cor(e: Etapa): Color = when (e) {
+    /** Cores do degradê "Noite": texto branco e linhas de vidro translúcido por cima do fundo. */
+    private object Cores {
+        val texto = ColorProvider(Color.White)
+        val secundario = ColorProvider(Color(0xC7FFFFFF))
+        val status = ColorProvider(Color(0xD9FFFFFF))
+        val vidro = Color(0x17FFFFFF)
+        val botao = Color(0x38FFFFFF)
+        val destaque = ColorProvider(Color(0xFF5EEAD4))
+        val pilula = Color(0x1FFFFFFF)
+        val hoje = Color(0xFFFBBF24)
+        val textoHoje = ColorProvider(Color(0xFF633806))
+
+        fun etapa(e: Etapa): Color = when (e) {
             Etapa.ENTREGUE -> Color(0xFF4ADE80)
             Etapa.SAIU -> Color(0xFFFBBF24)
             Etapa.RETIRAR -> Color(0xFFC084FC)
@@ -97,49 +105,45 @@ class EntregasWidget : GlanceAppWidget() {
     private fun Conteudo(context: Context, lista: List<PacoteEntity>, atualizadoEm: Long, atualizando: Boolean) {
         val abrirApp = Intent(context, MainActivity::class.java)
         Column(
-            GlanceModifier.fillMaxSize().background(FUNDO).cornerRadius(20.dp).padding(12.dp),
+            GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fundo_noite)).cornerRadius(24.dp).padding(14.dp),
         ) {
             Row(
                 GlanceModifier.fillMaxWidth().clickable(actionStartActivity(abrirApp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "📦 Próximas entregas",
-                    style = TextStyle(color = ColorProvider(TEXTO), fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                Text(
-                    lista.size.toString(),
-                    style = TextStyle(color = ColorProvider(CIANO), fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                )
-                Spacer(GlanceModifier.width(10.dp))
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(
+                        "Próximas entregas",
+                        style = TextStyle(color = Cores.texto, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        when {
+                            atualizando -> "Atualizando…"
+                            atualizadoEm > 0 -> "${lista.size} a caminho · atualizado ${Formatos.curto(atualizadoEm)}"
+                            else -> "${lista.size} a caminho"
+                        },
+                        style = TextStyle(color = Cores.secundario, fontSize = 11.sp),
+                    )
+                }
                 // Seta circular: atualiza na hora.
                 Box(
-                    GlanceModifier.size(32.dp).background(CARTAO).cornerRadius(16.dp)
+                    GlanceModifier.size(32.dp).background(Cores.botao).cornerRadius(16.dp)
                         .clickable(actionRunCallback<AtualizarAgora>()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         ImageProvider(R.drawable.ic_widget_atualizar),
                         contentDescription = "Atualizar agora",
-                        colorFilter = ColorFilter.tint(ColorProvider(if (atualizando) SECUNDARIO else CIANO)),
+                        colorFilter = ColorFilter.tint(if (atualizando) Cores.secundario else Cores.destaque),
                         modifier = GlanceModifier.size(18.dp),
                     )
                 }
             }
-            Text(
-                when {
-                    atualizando -> "Atualizando…"
-                    atualizadoEm > 0 -> "Atualizado ${Formatos.curto(atualizadoEm)}"
-                    else -> ""
-                },
-                style = TextStyle(color = ColorProvider(SECUNDARIO), fontSize = 11.sp),
-            )
             Spacer(GlanceModifier.height(8.dp))
             if (lista.isEmpty()) {
                 Text(
                     "Nada a caminho no momento.",
-                    style = TextStyle(color = ColorProvider(SECUNDARIO), fontSize = 13.sp),
+                    style = TextStyle(color = Cores.secundario, fontSize = 13.sp),
                     modifier = GlanceModifier.clickable(actionStartActivity(abrirApp)),
                 )
             } else {
@@ -159,7 +163,7 @@ class EntregasWidget : GlanceAppWidget() {
         val selo = Lojas.selo(p.transportadora)
         Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
             Row(
-                GlanceModifier.fillMaxWidth().background(CARTAO).cornerRadius(12.dp)
+                GlanceModifier.fillMaxWidth().background(Cores.vidro).cornerRadius(14.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .clickable(actionStartActivity(abrir)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -185,15 +189,44 @@ class EntregasWidget : GlanceAppWidget() {
                     Text(
                         p.nome,
                         maxLines = 1,
-                        style = TextStyle(color = ColorProvider(TEXTO), fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(color = Cores.texto, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     )
-                    Text(
-                        etapa.texto.uppercase() + " · " + p.textoStatus,
-                        maxLines = 1,
-                        style = TextStyle(color = ColorProvider(cor(etapa)), fontSize = 12.sp),
-                    )
+                    // Bolinha na cor da etapa + último status.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(GlanceModifier.size(7.dp).background(Cores.etapa(etapa)).cornerRadius(4.dp)) {}
+                        Spacer(GlanceModifier.width(5.dp))
+                        Text(p.textoStatus, maxLines = 1, style = TextStyle(color = Cores.status, fontSize = 12.sp))
+                    }
+                }
+                val quando = quando(p)
+                if (quando != null) {
+                    Spacer(GlanceModifier.width(8.dp))
+                    val ehHoje = quando == "hoje"
+                    Box(
+                        GlanceModifier.background(if (ehHoje) Cores.hoje else Cores.pilula).cornerRadius(10.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            quando,
+                            style = TextStyle(color = if (ehHoje) Cores.textoHoje else Cores.texto, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    /** Previsão curta para a pílula: "hoje", "amanhã" ou "dd/mm" (o último dia da faixa); null se não há. */
+    private fun quando(p: PacoteEntity): String? {
+        if (p.etapa == Etapa.SAIU) return "hoje"
+        val fim = p.previsaoFim ?: p.previsaoInicio ?: return null
+        val dia = java.time.Instant.ofEpochMilli(fim).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val hoje = java.time.LocalDate.now()
+        return when {
+            dia.isBefore(hoje) -> null
+            dia == hoje -> "hoje"
+            dia == hoje.plusDays(1) -> "amanhã"
+            else -> dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"))
         }
     }
 }

@@ -398,7 +398,11 @@ private fun Atalhos(estado: EstadoLista, aoAbrirConexoes: () -> Unit, aoAbrirPor
             val conectadas = Loja.entries.count { estado.config.conectada(it) }
             Text(if (conectadas > 0) "🛍️ Lojas ($conectadas)" else "🛍️ Conectar lojas", maxLines = 1, fontWeight = FontWeight.SemiBold)
         }
-        Button(onClick = aoAbrirPortaria, modifier = Modifier.weight(1f).height(52.dp), colors = cores, shape = forma, elevation = sombra) {
+        val coresPortaria = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.secondary,
+            contentColor = MaterialTheme.colorScheme.onSecondary,
+        )
+        Button(onClick = aoAbrirPortaria, modifier = Modifier.weight(1f).height(52.dp), colors = coresPortaria, shape = forma, elevation = sombra) {
             Text(if (estado.portariaAguardando > 0) "📬 Portaria (${estado.portariaAguardando})" else "📬 Portaria", maxLines = 1, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -479,7 +483,8 @@ private fun CartaoPacote(
                 containerColor = if (novidade) extras.novidade else MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            // Cartão de vidro (tema Noite) sem sombra: ela aparecia através do vidro.
+            elevation = CardDefaults.cardElevation(defaultElevation = if (MaterialTheme.colorScheme.surface.alpha < 1f) 0.dp else 1.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = aoAbrir, onLongClick = { aoMarcar(); menu = true }),
