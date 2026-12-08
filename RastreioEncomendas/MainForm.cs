@@ -137,8 +137,12 @@ internal sealed class MainForm : Form
     PreencherLista ();
 
     _timer.Interval = Math.Max (5, _config.IntervaloMinutos) * 60 * 1000;
-    _timer.Tick += async (_, _) => await AtualizarTudoAsync ();
-    _timer.Start ();
+    _timer.Tick += async (_, _) =>
+    {
+      _proximaAtualizacao = DateTime.Now.AddMilliseconds (_timer.Interval);
+      await AtualizarTudoAsync ();
+    };
+    ReiniciarTimer ();
     Shown += async (_, _) => { _lista.Focus (); await AtualizarTudoAsync (); };
   }
 
@@ -729,16 +733,16 @@ internal sealed class MainForm : Form
       _config.IntervaloMinutos = Intervalos[atual].Minutos;
       _config.Salvar ();
       _timer.Interval = _config.IntervaloMinutos * 60 * 1000;
+      ReiniciarTimer ();
     }
     _intervalo.SelectedIndex = atual;
     _intervalo.SelectedIndexChanged += (_, _) =>
     {
       _config.IntervaloMinutos = Intervalos[_intervalo.SelectedIndex].Minutos;
       _config.Salvar ();
-      _timer.Stop ();
       _timer.Interval = _config.IntervaloMinutos * 60 * 1000;
-      _timer.Start ();
-      _status.Text = $"Vou verificar a cada {TextoIntervalo}.";
+      ReiniciarTimer ();
+      MostrarUltimaAtualizacao ();
     };
     opcoes.Controls.Add (rotuloIntervalo);
     opcoes.Controls.Add (_intervalo);
@@ -1723,11 +1727,18 @@ internal sealed class MainForm : Form
     if (_atualizando)
       _status.Text = "🔄  Atualizando…";
     else if (_ultimaAtualizacao is { } u)
-      _status.Text = $"✔  Atualizado às {u:HH:mm} · verifica de novo a cada {TextoIntervalo}";
+      _status.Text = $"✔  Atualizado às {u:HH:mm} · Próxima atualização às {_proximaAtualizacao:HH:mm}";
   }
 
-  private string TextoIntervalo =>
-      Array.Find (Intervalos, i => i.Minutos == _config.IntervaloMinutos).Texto ?? $"{_config.IntervaloMinutos} minutos";
+  private DateTime _proximaAtualizacao;
+
+  /// <summary>Recomeça a contagem da atualização automática (e guarda quando será a próxima).</summary>
+  private void ReiniciarTimer ()
+  {
+    _timer.Stop ();
+    _timer.Start ();
+    _proximaAtualizacao = DateTime.Now.AddMilliseconds (_timer.Interval);
+  }
 
   private static bool Cancelado (Pacote p) =>
       p.Eventos.Count > 0 && p.Eventos[0].Descricao.StartsWith ("Cancelad", StringComparison.OrdinalIgnoreCase);
