@@ -2,6 +2,7 @@ package com.rastreio.app.data.conexoes
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import com.rastreio.app.data.fontes.Evento
 import org.junit.Test
 import java.time.OffsetDateTime
 
@@ -32,5 +33,15 @@ class MercadoLivreEtapasTest {
 
     @Test fun paginaSemEtapas() {
         assertEquals(emptyList<Any>(), MercadoLivre.lerEtapas("<html>nada</html>"))
+    }
+
+    @Test fun statusDaListaFicaNoHistoricoMesmoComEtapaMaisNova() {
+        val reagendado = Evento(2_000, "Reagendado — Chegará hoje")
+        val antes = listOf(reagendado, Evento(1_000, "A caminho — Saiu"))
+        val etapas = listOf(Evento(3_000, "A caminho — Chegou"), Evento(1_000, "A caminho — Saiu"))
+        val r = MercadoLivre.juntarEtapas(etapas, antes)
+        assertEquals(listOf("A caminho — Chegou", "Reagendado — Chegará hoje", "A caminho — Saiu"), r.map { it.descricao })
+        assertEquals(2_000L, r[1].quando) // a hora não muda: não vira novidade de novo
+        assertEquals(r, MercadoLivre.juntarEtapas(etapas, r)) // a próxima atualização não muda nada
     }
 }

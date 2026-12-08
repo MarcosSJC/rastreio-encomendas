@@ -87,6 +87,17 @@ object MercadoLivre {
         return eventos.sortedByDescending { it.quando }
     }
 
+    /**
+     * Junta as etapas da página do envio com o histórico que já havia. Os status lidos da lista de compras (ex.:
+     * "Reagendado — Chegará hoje"), que a página do envio não mostra, ficam no lugar, pela hora em que apareceram:
+     * se fossem descartados, voltariam na próxima atualização com outra hora e avisariam de novo.
+     */
+    internal fun juntarEtapas(etapas: List<Evento>, antes: List<Evento>): List<Evento> {
+        val nomes = etapas.map { it.descricao }.toSet()
+        val outros = antes.filter { it.descricao !in nomes }.distinctBy { it.descricao }
+        return (etapas + outros).sortedByDescending { it.quando }
+    }
+
     /** Tira as compras das listas em andamento (tudo menos "past-list" e "loading-list"). */
     internal fun extrair(script: String): List<CompraMl> {
         val marca = "_n.ctx.r="

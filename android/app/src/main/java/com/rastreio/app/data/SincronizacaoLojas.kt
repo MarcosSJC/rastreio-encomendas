@@ -235,7 +235,8 @@ class SincronizacaoLojas(
                 ?: novo(PacoteEntity(codigo = codigo, apelido = cp.titulo, transportadora = MercadoLivre.TRANSPORTADORA)).also { doMl += it }
             val texto = listOf(cp.status, cp.previsao).filter { it.isNotEmpty() }.joinToString(" — ")
             val eventos = eventosDe(p0).toMutableList()
-            if (texto.isNotEmpty() && (eventos.isEmpty() || eventos[0].descricao != texto)) eventos.add(0, Evento(agora, texto))
+            // Um status já registrado não volta como novidade (senão ele avisa de novo a cada atualização).
+            if (texto.isNotEmpty() && eventos.none { it.descricao == texto }) eventos.add(0, Evento(agora, texto))
             val (ini, fim) = Datas.previsao(cp.previsao)
             val p = p0.copy(
                 link = cp.link ?: p0.link,
@@ -259,19 +260,12 @@ class SincronizacaoLojas(
 
         // Etapas com data e hora reais (página do envio), como no PC; se a página não trouxer, fica o status
         // lido da lista.
-        val statusMl = compras.associate { "ML ${it.id}" to it.status }
-        for (p in doMl.filter { it.link != null && !it.finalizado && it.codigo in statusMl }) {
-            val etapas = runCatching { MercadoLivre.etapas(this, p.link!!) }.getOrNull().orEmpty().toMutableList()
+        val ativosMl = compras.map { "ML ${it.id}" }.toSet()
+        for (p in doMl.filter { it.link != null && !it.finalizado && it.codigo in ativosMl }) {
+            val etapas = runCatching { MercadoLivre.etapas(this, p.link!!) }.getOrNull().orEmpty()
             if (etapas.isEmpty()) continue
             val atual = dao.get(p.id) ?: continue
-            // Status da lista que a página do envio não mostra (ex.: "Reagendado"): fica por cima, com a hora em
-            // que apareceu.
-            val status = statusMl.getValue(p.codigo)
-            if (status.isNotEmpty() && !etapas[0].descricao.startsWith(status, ignoreCase = true)) {
-                eventosDe(atual).firstOrNull { it.descricao.startsWith(status, ignoreCase = true) && it.quando >= etapas[0].quando }
-                    ?.let { etapas.add(0, it) }
-            }
-            salvar(atual, etapas)
+            salvar(atual, MercadoLivre.juntarEtapas(etapas, eventosDe(atual)))
         }
 
         // Compras que saíram da lista "em andamento" foram concluídas (entregues, canceladas ou devolvidas).
