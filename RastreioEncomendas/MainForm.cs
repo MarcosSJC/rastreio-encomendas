@@ -1950,10 +1950,11 @@ internal sealed class MainForm : Form
     if (_config.ShopeeConectado)
       tarefas.Add (SincronizarShopeeAsync ());
     if (_config.SamsungConectado)
-      tarefas.Add (SincronizarSamsungAsync ());
+      tarefas.Add (SamsungAsync ());
     // Pedido da conta Samsung ainda sem link de rastreio: o histórico vem da conta, não da consulta.
+    // Com a conta conectada, os da Samsung são consultados depois dela (ela pode trazer pedido novo).
     tarefas.AddRange (_pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado
-                                           && !(p.Transportadora == Samsung.Transportadora && p.Chave is null)).ToList ()
+                                           && !(p.Transportadora == Samsung.Transportadora && (p.Chave is null || _config.SamsungConectado))).ToList ()
         .Select (ConsultarAsync));
     if (MercadoLivre.JaConectou)
       tarefas.Add (SincronizarMercadoLivreAsync ());
@@ -2718,6 +2719,14 @@ internal sealed class MainForm : Form
       p.Erro = null;
       p.ConsultadoEm = agora;
     }
+  }
+
+  /// <summary>Conta Samsung e, em seguida, o rastreio de cada pedido dela que tem link (inclusive os que acabaram de chegar).</summary>
+  private async Task SamsungAsync ()
+  {
+    await SincronizarSamsungAsync ();
+    await Task.WhenAll (_pacotes.Where (p => p.Transportadora == Samsung.Transportadora && p.Chave is not null && !p.Arquivado).ToList ()
+        .Select (ConsultarAsync));
   }
 
   /// <summary>Compra que veio da conta da Shopee (o histórico vem do pedido, não da consulta pelo código).</summary>
