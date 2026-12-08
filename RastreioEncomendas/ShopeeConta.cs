@@ -176,8 +176,11 @@ internal static class ShopeeConta
     try
     {
       web.Navigate (url);
+      // A resposta costuma chegar antes de a página terminar de carregar: usa assim que chegar.
       // Se cair no login, a resposta nunca vem: desiste logo depois que a página carregar.
-      await Task.WhenAny (carregou.Task, Task.Delay (TimeSpan.FromSeconds (40)));
+      await Task.WhenAny (resposta.Task, carregou.Task, Task.Delay (TimeSpan.FromSeconds (40)));
+      if (resposta.Task.IsCompleted)
+        return resposta.Task.Result;
       if (web.Source is { } fonte && new Uri (fonte).AbsolutePath.Contains ("login", StringComparison.OrdinalIgnoreCase))
         return null;
       var fim = await Task.WhenAny (resposta.Task, Task.Delay (TimeSpan.FromSeconds (20)));

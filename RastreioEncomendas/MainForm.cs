@@ -1939,25 +1939,27 @@ internal sealed class MainForm : Form
     var antes = _pacotes.ToDictionary (p => p, p => (Chaves: p.Eventos.Select (ChaveEvento).ToHashSet (),
         Ultimo: p.Eventos.Count > 0 ? p.Eventos.Max (e => e.Quando) : DateTime.MinValue));
     _status.Text = "🔄  Atualizando…";
-    // A portaria primeiro: é uma página só e é o que mais interessa quando algo chega.
+    // Todas as lojas ao mesmo tempo (cada uma espera a resposta do site dela; nenhuma depende da outra).
+    var tarefas = new List<Task> ();
     if (_config.CproConectado)
-      await SincronizarPortariaAsync ();
+      tarefas.Add (SincronizarPortariaAsync ());
     if (_config.ShopeeConectado)
-      await SincronizarShopeeAsync ();
+      tarefas.Add (SincronizarShopeeAsync ());
     if (_config.SamsungConectado)
-      await SincronizarSamsungAsync ();
+      tarefas.Add (SincronizarSamsungAsync ());
     // Pedido da conta Samsung ainda sem link de rastreio: o histórico vem da conta, não da consulta.
-    foreach (var p in _pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado
-                                          && !(p.Transportadora == Samsung.Transportadora && p.Chave is null)).ToList ())
-      await ConsultarAsync (p);
+    tarefas.AddRange (_pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado
+                                           && !(p.Transportadora == Samsung.Transportadora && p.Chave is null)).ToList ()
+        .Select (ConsultarAsync));
     if (MercadoLivre.JaConectou)
-      await SincronizarMercadoLivreAsync ();
+      tarefas.Add (SincronizarMercadoLivreAsync ());
     if (_config.RastreaeConectado)
-      await SincronizarRastreaeAsync ();
+      tarefas.Add (SincronizarRastreaeAsync ());
     if (_config.AmazonConectado)
-      await SincronizarAmazonAsync ();
+      tarefas.Add (SincronizarAmazonAsync ());
     if (_config.UltrafarmaConectado)
-      await SincronizarUltrafarmaAsync ();
+      tarefas.Add (SincronizarUltrafarmaAsync ());
+    await Task.WhenAll (tarefas);
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
     _ultimaAtualizacao = DateTime.Now;
