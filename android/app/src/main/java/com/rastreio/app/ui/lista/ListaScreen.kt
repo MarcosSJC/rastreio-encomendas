@@ -506,14 +506,20 @@ private fun CartaoPacote(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        p.codigo,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    EtiquetaEtapa(p.etapa)
+                    // Código e etapa na mesma linha (o código encurta com "…" se faltar espaço).
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            p.codigo,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        EtiquetaEtapa(p.etapa)
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${p.icone} ${p.textoStatus}",
@@ -523,7 +529,7 @@ private fun CartaoPacote(
                             p.entregue -> extras.entregue
                             else -> MaterialTheme.colorScheme.onSurface
                         },
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     val detalhes = listOfNotNull(
