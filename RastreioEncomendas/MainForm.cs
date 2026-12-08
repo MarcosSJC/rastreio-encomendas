@@ -1932,7 +1932,7 @@ internal sealed class MainForm : Form
         doMl.Add (p);
       }
       var texto = string.Join (" — ", new[] { c.Status, c.Previsao }.Where (t => t.Length > 0));
-      if (texto.Length > 0 && (p.Eventos.Count == 0 || p.Eventos[0].Descricao != texto))
+      if (texto.Length > 0 && !p.Eventos.Any (e => e.Descricao == texto))
         p.Eventos.Insert (0, new Evento (agora, texto));
       p.Link = c.Link ?? p.Link;
       p.Previsao = c.Previsao;
@@ -1965,14 +1965,7 @@ internal sealed class MainForm : Form
         var etapas = await MercadoLivre.EtapasAsync (Handle, p.Link!);
         if (etapas.Count > 0)
         {
-          // Status da lista que a página do envio não mostra (ex.: "Reagendado"): fica por cima, com a hora em que apareceu.
-          var status = statusMl[p.Codigo];
-          var extra = status.Length > 0 && !etapas[0].Descricao.StartsWith (status, StringComparison.OrdinalIgnoreCase)
-              ? p.Eventos.FirstOrDefault (e => e.Descricao.StartsWith (status, StringComparison.OrdinalIgnoreCase) && e.Quando >= etapas[0].Quando)
-              : null;
-          if (extra is not null)
-            etapas.Insert (0, extra);
-          p.Eventos = etapas;
+          p.Eventos = JuntarEtapasMl (etapas, p.Eventos);
         }
       }
       catch
@@ -1989,6 +1982,20 @@ internal sealed class MainForm : Form
       p.Erro = null;
       p.Eventos.Insert (0, new Evento (agora, "Entregue / concluída no Mercado Livre"));
     }
+  }
+
+  /// <summary>
+  ///     Etapas da página do envio + status da lista que ela não mostra (ex.: "Reagendado"), cada um uma vez só e na hora
+  ///     em que apareceu (sumir e voltar com hora nova gerava aviso repetido). Status que só repete uma etapa
+  ///     ("A caminho — Chegará…") não fica.
+  /// </summary>
+  internal static List<Evento> JuntarEtapasMl (List<Evento> etapas, List<Evento> historico)
+  {
+    var nomes = etapas.Select (e => e.Descricao).ToHashSet ();
+    var marcos = etapas.Select (e => e.Descricao.Split (" — ")[0]).ToHashSet (StringComparer.OrdinalIgnoreCase);
+    var outros = historico.Where (e => !nomes.Contains (e.Descricao) && !marcos.Contains (e.Descricao.Split (" — ")[0]))
+        .GroupBy (e => e.Descricao).Select (g => g.MinBy (e => e.Quando)!);
+    return etapas.Concat (outros).OrderByDescending (e => e.Quando).ToList ();
   }
 
   // ---------------------------------------------------------------- portaria (CPRO)
