@@ -110,22 +110,28 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
         if (link == null) return@LaunchedEffect
         fase = Fase.PROCURANDO
         web.loadUrl(link)
-        val inicio = System.currentTimeMillis()
+        // Às vezes a página carrega sem o mapa e só mostra ao abrir de novo (como no PC): depois de ~30 s
+        // seguidos sem mapa, recarrega; a contagem recomeça a cada página carregada.
+        var semMapa = 0
         var pagina = paginas
         while (true) {
             delay(1000)
             if (pagina != paginas) {
-                // Recarregou: procura de novo.
                 pagina = paginas
-                fase = Fase.PROCURANDO
+                semMapa = 0
             }
             // Tamanho real da tela em px de CSS (a página está na escala 1: 1 px de CSS = 1 dp).
             val d = web.resources.displayMetrics.density
             val info = web.rodar("window.__rastreioTela = { w: ${(web.width / d).toInt()}, h: ${(web.height / d).toInt()} };" + SCRIPT_ISOLAR)
             val isolado = info?.get("isolado")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
             val nova = when {
-                isolado -> Fase.MAPA
-                System.currentTimeMillis() - inicio > 30_000 -> Fase.SEM_MAPA
+                isolado -> Fase.MAPA.also { semMapa = 0 }
+                ++semMapa >= SEM_MAPA_RECARREGA -> {
+                    semMapa = 0
+                    web.reload()
+                    Fase.SEM_MAPA // fica com "Tentando de novo…" enquanto recarrega, sem piscar
+                }
+                fase == Fase.SEM_MAPA -> Fase.SEM_MAPA
                 else -> Fase.PROCURANDO
             }
             if (nova != fase) Log.i("AoVivo", "$nova mapas=${info?.num("mapas")} zoom=${info?.num("zoom")} min=${info?.num("min")} max=${info?.num("max")}")
@@ -168,7 +174,7 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
                 ) {
                     Text(
                         if (fase == Fase.SEM_MAPA) {
-                            "O Mercado Livre ainda não mostra o mapa desta entrega. Ele aparece quando o entregador está perto."
+                            "O Mercado Livre ainda não mostra o mapa desta entrega. Ele aparece quando o entregador está perto. Tentando de novo…"
                         } else {
                             "Procurando o mapa…"
                         },
@@ -184,6 +190,9 @@ fun AoVivoScreen(id: Long, aoVoltar: () -> Unit) {
 }
 
 private enum class Fase { PROCURANDO, MAPA, SEM_MAPA }
+
+/** Segundos seguidos sem mapa até recarregar a página (o PC: 20 tentativas de 1,5 s). */
+private const val SEM_MAPA_RECARREGA = 30
 
 private fun JsonObject.num(nome: String): Double? = (get(nome) as? JsonPrimitive)?.doubleOrNull
 
