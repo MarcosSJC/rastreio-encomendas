@@ -99,6 +99,8 @@ class SincronizacaoLojas(
                 else -> "Não consegui ler a ${loja.nome}: ${e.message}"
             }
             for (p in dao.todos().filter { daLoja(loja, it) && !it.finalizado && !it.arquivado }) dao.atualizar(p.copy(erro = erro))
+            // A portaria não tem compras na lista: o erro aparece na tela dela.
+            if (loja == Loja.PORTARIA) config.portariaLeitura(erro ?: "Não consegui ler o CPRO.")
         }
     }
 
@@ -142,6 +144,7 @@ class SincronizacaoLojas(
             }
         }
         portaria.salvar(lidas)
+        config.portariaLeitura(null)
 
         val novas = lidas.filter { !it.retirado && it.chave !in c.portariaAvisados }
         if (novas.isNotEmpty()) {

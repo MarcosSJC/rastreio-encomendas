@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rastreio.app.data.conexoes.EncomendaPortaria
 import com.rastreio.app.data.conexoes.Loja
+import com.rastreio.app.data.conexoes.Navegador
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
 import kotlinx.coroutines.launch
@@ -61,6 +64,7 @@ fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit, aoAbrirHorarios
     val escopo = rememberCoroutineScope()
     var soAguardando by remember { mutableStateOf(true) }
     var excluindo by remember { mutableStateOf<EncomendaPortaria?>(null) }
+    var desconectando by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -94,6 +98,9 @@ fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit, aoAbrirHorarios
                         Button(onClick = aoConectar, modifier = Modifier.padding(top = 12.dp)) { Text("Conectar portaria") }
                     }
                 }
+            }
+            if (conectada) {
+                item { SituacaoCpro(config?.portariaLidaEm ?: 0, config?.portariaErro, aoConectar, aoDesconectar = { desconectando = true }) }
             }
             item {
                 // Mesmo padrão dos botões de cima da lista (Lojas, Portaria).
@@ -163,6 +170,24 @@ fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit, aoAbrirHorarios
         }
     }
 
+    if (desconectando) {
+        AlertDialog(
+            onDismissRequest = { desconectando = false },
+            title = { Text("Desconectar a portaria?") },
+            text = { Text("O app sai da sua conta do CPRO e para de ler a portaria. As encomendas que já estão aqui continuam.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    escopo.launch {
+                        c.config.conectada(Loja.PORTARIA, false)
+                        Navegador.sair(Loja.PORTARIA)
+                    }
+                    desconectando = false
+                }) { Text("Desconectar") }
+            },
+            dismissButton = { TextButton(onClick = { desconectando = false }) { Text("Cancelar") } },
+        )
+    }
+
     excluindo?.let { e ->
         AlertDialog(
             onDismissRequest = { excluindo = null },
@@ -179,5 +204,46 @@ fun PortariaScreen(aoVoltar: () -> Unit, aoConectar: () -> Unit, aoAbrirHorarios
             },
             dismissButton = { TextButton(onClick = { excluindo = null }) { Text("Cancelar") } },
         )
+    }
+}
+
+/** Situação da conexão com o CPRO: lida há pouco, ou o erro da última leitura (com Reconectar e Desconectar). */
+@Composable
+private fun SituacaoCpro(lidaEm: Long, erro: String?, aoConectar: () -> Unit, aoDesconectar: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("CPRO (portaria)", style = MaterialTheme.typography.titleSmall)
+                if (erro != null) {
+                    Text("⚠ $erro", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text("✔ Conectado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                Text(
+                    if (lidaEm > 0) "Última leitura certa: ${quando(lidaEm)}" else "Ainda não leu — toque em atualizar na lista.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (erro != null) TextButton(onClick = aoConectar) { Text("Reconectar") }
+                OutlinedButton(onClick = aoDesconectar) { Text("Desconectar") }
+            }
+        }
+    }
+}
+
+private fun quando(millis: Long): String {
+    val d = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
+    val hoje = java.time.LocalDate.now()
+    val hora = d.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return when (d.toLocalDate()) {
+        hoje -> "hoje às $hora"
+        hoje.minusDays(1) -> "ontem às $hora"
+        else -> d.format(FORMATO)
     }
 }

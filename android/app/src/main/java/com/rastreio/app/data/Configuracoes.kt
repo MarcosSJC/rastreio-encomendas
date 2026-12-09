@@ -71,6 +71,9 @@ data class Config(
     /** Portaria: encomendas já avisadas (as mais recentes) e as excluídas pelo usuário. */
     val portariaAvisados: List<String> = emptyList(),
     val portariaExcluidos: Set<String> = emptySet(),
+    /** Portaria: hora da última leitura que deu certo e o erro da última que falhou (null se deu certo). */
+    val portariaLidaEm: Long = 0,
+    val portariaErro: String? = null,
     /** Horários de retirada na portaria (o LembretesRetirada do PC). */
     val lembretes: List<LembreteRetirada> = emptyList(),
     val lembrarSoComEncomenda: Boolean = true,
@@ -122,6 +125,8 @@ class ConfiguracoesRepository(context: Context) {
         val VERIFICAR = stringSetPreferencesKey("lojas_verificar")
         val PORTARIA_AVISADOS = stringPreferencesKey("portaria_avisados")
         val PORTARIA_EXCLUIDOS = stringSetPreferencesKey("portaria_excluidos")
+        val PORTARIA_LIDA = longPreferencesKey("portaria_lida_em")
+        val PORTARIA_ERRO = stringPreferencesKey("portaria_erro")
         val LEMBRETES = stringPreferencesKey("lembretes_retirada")
         val SO_COM_ENCOMENDA = booleanPreferencesKey("lembrar_so_com_encomenda")
     }
@@ -153,6 +158,8 @@ class ConfiguracoesRepository(context: Context) {
                 verificar = p[K.VERIFICAR] ?: emptySet(),
                 portariaAvisados = p[K.PORTARIA_AVISADOS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
                 portariaExcluidos = p[K.PORTARIA_EXCLUIDOS] ?: emptySet(),
+                portariaLidaEm = p[K.PORTARIA_LIDA] ?: 0,
+                portariaErro = p[K.PORTARIA_ERRO],
                 lembretes = p[K.LEMBRETES]?.let { runCatching { json.decodeFromString(listaLembretes, it) }.getOrNull() } ?: emptyList(),
                 lembrarSoComEncomenda = p[K.SO_COM_ENCOMENDA] ?: true,
             )
@@ -186,6 +193,16 @@ class ConfiguracoesRepository(context: Context) {
             if (mudou) it[K.VERIFICAR] = novo
         }
         return mudou
+    }
+
+    /** Resultado da leitura da portaria: sem [erro], guarda a hora; com erro, guarda a mensagem. */
+    suspend fun portariaLeitura(erro: String?) = store.edit {
+        if (erro == null) {
+            it[K.PORTARIA_LIDA] = System.currentTimeMillis()
+            it.remove(K.PORTARIA_ERRO)
+        } else {
+            it[K.PORTARIA_ERRO] = erro
+        }
     }
 
     /** Esquece as compras excluídas: as das lojas voltam na próxima atualização. */
