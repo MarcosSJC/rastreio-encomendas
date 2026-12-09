@@ -52,6 +52,8 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
     val config by repo.config.collectAsState(initial = null)
     val escopo = rememberCoroutineScope()
     var desconectando by remember { mutableStateOf<Loja?>(null) }
+    var restaurando by remember { mutableStateOf(false) }
+    var restaurado by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -95,7 +97,41 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
                     }
                 }
             }
+            if (c.ignorados.isNotEmpty()) {
+                // Compra de loja excluída não volta sozinha (o app guarda o pedido para não trazê-lo de novo).
+                OutlinedButton(onClick = { restaurando = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Trazer de volta compras excluídas")
+                }
+            } else if (restaurado) {
+                Text(
+                    "✔ Pronto. Toque em atualizar na lista para as compras excluídas voltarem.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
+    }
+
+    if (restaurando) {
+        AlertDialog(
+            onDismissRequest = { restaurando = false },
+            title = { Text("Trazer de volta compras excluídas?") },
+            text = {
+                Text(
+                    "As compras das lojas que você excluiu da lista voltam na próxima atualização " +
+                        "(só as que a loja ainda mostra). Você pode excluir de novo as que não quiser.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    escopo.launch { repo.esquecerIgnorados() }
+                    restaurando = false
+                    restaurado = true
+                }) { Text("Trazer de volta") }
+            },
+            dismissButton = { TextButton(onClick = { restaurando = false }) { Text("Cancelar") } },
+        )
     }
 
     desconectando?.let { loja ->

@@ -48,9 +48,12 @@ class SincronizacaoLojas(
      * Lê todas as lojas conectadas ao mesmo tempo (como o AtualizarTudoAsync do PC com Task.WhenAll): cada uma
      * tem o seu navegador escondido e só mexe nas compras dela, então o total é o tempo da mais lenta, não a soma.
      */
-    suspend fun todas(c: Config) = coroutineScope {
+    suspend fun todas(c: Config, depois: suspend (Loja) -> Unit = {}) = coroutineScope {
         for (l in Loja.entries) {
-            if (c.conectada(l)) launch { cronometrar(l.nome) { so(l, c) } }
+            if (c.conectada(l)) launch {
+                cronometrar(l.nome) { so(l, c) }
+                depois(l)
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.rastreio.app.data.fontes.Shopee
 import com.rastreio.app.data.local.EventoEntity
 import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
+import com.rastreio.app.data.conexoes.Loja
 import com.rastreio.app.modelo.Lojas
 import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.inclui
@@ -131,8 +132,18 @@ class PacotesRepository(
             // parte, então a atualização leva o tempo da mais lenta, não a soma.
             cronometrar("Tudo") {
                 coroutineScope {
-                    launch { lojas.todas(c) }
-                    val avulsos = dao.todos().filter { !it.arquivado && !it.entregue && !lojas.daConta(it) }
+                    // Pedido da Samsung com link de rastreio: com a conta conectada, é consultado logo depois dela
+                    // (ela pode trazer pedido novo, que senão ficaria sem histórico até a próxima atualização).
+                    val samsungDepois = c.conectada(Loja.SAMSUNG)
+                    fun daSamsung(p: PacoteEntity) = p.transportadora == Lojas.SAMSUNG && p.chave != null
+                    launch {
+                        lojas.todas(c) { loja ->
+                            if (loja != Loja.SAMSUNG) return@todas
+                            val pedidos = dao.todos().filter { !it.arquivado && !it.entregue && daSamsung(it) }
+                            cronometrar("Rastreio Samsung (${pedidos.size})") { coroutineScope { for (p in pedidos) launch { consultar(p) } } }
+                        }
+                    }
+                    val avulsos = dao.todos().filter { !it.arquivado && !it.entregue && !lojas.daConta(it) && !(samsungDepois && daSamsung(it)) }
                     launch { cronometrar("Códigos avulsos (${avulsos.size})") { coroutineScope { for (p in avulsos) launch { consultar(p) } } } }
                 }
             }

@@ -188,6 +188,9 @@ class ConfiguracoesRepository(context: Context) {
         return mudou
     }
 
+    /** Esquece as compras excluídas: as das lojas voltam na próxima atualização. */
+    suspend fun esquecerIgnorados() = store.edit { it.remove(K.IGNORADOS) }
+
     suspend fun ignorar(chaves: Collection<String>) = store.edit {
         it[K.IGNORADOS] = (it[K.IGNORADOS] ?: emptySet()) + chaves.filter { c -> c.isNotBlank() }
     }
