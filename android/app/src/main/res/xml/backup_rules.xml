@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="database" path="rastreio.db" />
-    <include domain="file" path="datastore/settings.preferences_pb" />
+    <!-- O Room deixa as gravações recentes no -wal até juntar ao banco. -->
+    <include domain="database" path="rastreio.db-wal" />
+    <include domain="file" path="datastore/config.preferences_pb" />
 </full-backup-content>
