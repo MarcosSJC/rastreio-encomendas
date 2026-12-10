@@ -14,11 +14,13 @@ import com.rastreio.app.data.conexoes.Ultrafarma
 import com.rastreio.app.data.fontes.ConsultaException
 import com.rastreio.app.data.fontes.Evento
 import com.rastreio.app.data.fontes.Samsung
+import com.rastreio.app.data.fontes.Shopee
 import com.rastreio.app.data.fontes.VerificacaoException
 import com.rastreio.app.data.local.EventoEntity
 import com.rastreio.app.data.local.PacoteDao
 import com.rastreio.app.data.local.PacoteEntity
 import com.rastreio.app.modelo.Lojas
+import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.nome
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -48,10 +50,10 @@ class SincronizacaoLojas(
      * Lê todas as lojas conectadas ao mesmo tempo (como o AtualizarTudoAsync do PC com Task.WhenAll): cada uma
      * tem o seu navegador escondido e só mexe nas compras dela, então o total é o tempo da mais lenta, não a soma.
      */
-    suspend fun todas(c: Config, depois: suspend (Loja) -> Unit = {}) = coroutineScope {
+    suspend fun todas(c: Config, manual: Boolean, depois: suspend (Loja) -> Unit = {}) = coroutineScope {
         for (l in Loja.entries) {
             if (c.conectada(l)) launch {
-                cronometrar(l.nome) { so(l, c) }
+                cronometrar(l.nome) { so(l, c, manual) }
                 depois(l)
             }
         }
@@ -62,11 +64,11 @@ class SincronizacaoLojas(
         ?: if (p.transportadora == Lojas.SAMSUNG && p.chave == null) Loja.SAMSUNG else null
 
     /** Lê só uma loja (Atualizar dentro de uma compra dela). */
-    suspend fun so(loja: Loja, c: Config) {
+    suspend fun so(loja: Loja, c: Config, manual: Boolean = true) {
         if (!c.conectada(loja)) return
         when (loja) {
             Loja.PORTARIA -> loja(loja) { portaria(c) }
-            Loja.SHOPEE -> loja(loja) { shopee(c) }
+            Loja.SHOPEE -> shopee(c, manual)
             Loja.SAMSUNG -> loja(loja) { samsung(c) }
             Loja.MERCADO_LIVRE -> loja(loja) { mercadoLivre(c) }
             Loja.RASTREAE -> loja(loja) { rastreae(c) }
@@ -160,12 +162,55 @@ class SincronizacaoLojas(
 
     // ------------------------------------------------------------------ Shopee
 
-    private suspend fun shopee(c: Config) {
+    private suspend fun shopee(c: Config, manual: Boolean) {
+        // O andamento das compras que já têm código vem do rastreio público, sem entrar na conta.
+        val rastreadas = rastrearShopee(emptySet())
+        if (!ShopeeConta.horaDeLer(c.shopeeLidaEm, System.currentTimeMillis(), manual, Loja.SHOPEE.name in c.verificar)) {
+            Log.i("Atualizacao", "Shopee: conta não lida agora (${rastreadas.size} pela SPX)")
+            return
+        }
+        var quedas = 0
+        loja(Loja.SHOPEE) {
+            try {
+                contaShopee(c, rastreadas)
+            } catch (e: ShopeeConta.PediuLogin) {
+                // Uma vez pode ser passageiro (o cookie do login continua aqui); duas seguidas, o login caiu mesmo.
+                quedas = c.shopeeQuedas + 1
+                Log.i("Atualizacao", "Shopee pediu login ($quedas)")
+                if (quedas >= 2) expirou(Loja.SHOPEE) else throw e
+            }
+        }
+        config.shopeeLida(quedas)
+        // Compra que acabou de chegar: já fica com o histórico da SPX, o mesmo das próximas atualizações.
+        rastrearShopee(rastreadas)
+    }
+
+    /** Consulta na SPX as compras da conta em andamento, menos as de [menos]. Devolve as chaves das que deram certo. */
+    private suspend fun rastrearShopee(menos: Set<String>): Set<String> {
+        val certas = mutableSetOf<String>()
+        for (p in dao.todos()) {
+            val chave = p.chave ?: continue
+            if (!chave.startsWith("shopee:") || chave in menos || p.arquivado || p.entregue) continue
+            val eventos = try {
+                Shopee.consultar(p.codigo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue // entregue por outra transportadora ou a SPX fora do ar: fica com o que a conta mostra
+            }
+            val n = p.copy(erro = null, consultadoEm = System.currentTimeMillis())
+            salvar(n.copy(finalizado = n.copy(ultimoEvento = eventos.first().descricao).entregue), eventos)
+            certas += chave
+        }
+        return certas
+    }
+
+    private suspend fun contaShopee(c: Config, rastreadas: Set<String>) {
         val daConta = dao.todos().filter { it.chave?.startsWith("shopee:") == true }
         val compras = Navegador.usar(context) {
             ShopeeConta.lerCompras(this) { pedido ->
                 val chave = ShopeeConta.chave(pedido)
-                chave in c.ignorados || daConta.any { it.chave == chave && it.finalizado }
+                chave in c.ignorados || chave in rastreadas || daConta.any { it.chave == chave && it.finalizado }
             }
         } ?: return expirou(Loja.SHOPEE)
         val todos = dao.todos()

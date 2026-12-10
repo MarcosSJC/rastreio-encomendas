@@ -102,16 +102,19 @@ class ListaViewModel(
         // Atualiza ao abrir o app, como no PC (voltar de outra tela não conta: o ViewModel continua o mesmo).
         // Se a última atualização foi há pouco (segundo plano, por exemplo), não precisa de outra.
         viewModelScope.launch {
-            if (System.currentTimeMillis() - config.atual().atualizadoEm > 10 * 60_000L) atualizar()
+            if (System.currentTimeMillis() - config.atual().atualizadoEm > 10 * 60_000L) atualizar(manual = false)
         }
     }
 
-    override fun atualizar() {
+    override fun atualizar() = atualizar(manual = true)
+
+    /** [manual] = a pessoa tocou em atualizar; ao abrir ou voltar para o app, não. */
+    fun atualizar(manual: Boolean) {
         if (_atualizando.value) return
         viewModelScope.launch {
             _atualizando.value = true
             try {
-                pacotes.atualizarTudo()
+                pacotes.atualizarTudo(manual)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

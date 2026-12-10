@@ -115,12 +115,15 @@ class PacotesRepository(
 
     /**
      * Atualiza todas as encomendas em acompanhamento e gera um aviso para cada novidade
-     * (como o AtualizarTudoAsync do PC). Devolve quantas tiveram novidade.
+     * (como o AtualizarTudoAsync do PC). Devolve quantas tiveram novidade. [manual] = a pessoa pediu; as automáticas
+     * não repetem se outra acabou de terminar (o alarme e o periódico caem juntos, e uma esperava a outra e lia
+     * tudo de novo).
      */
-    suspend fun atualizarTudo(): Int {
+    suspend fun atualizarTudo(manual: Boolean = true): Int {
         val novidades = mutableListOf<Pair<PacoteEntity, EventoEntity>>()
         trava.withLock {
             val c = config.atual()
+            if (!manual && System.currentTimeMillis() - c.atualizadoEm in 0 until RECENTE) return 0
             // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso
             // (compras recém-importadas ou consultadas pela primeira vez não).
             val antes = dao.todos().filter { it.consultadoEm != null }.associate { p ->
@@ -137,7 +140,7 @@ class PacotesRepository(
                     val samsungDepois = c.conectada(Loja.SAMSUNG)
                     fun daSamsung(p: PacoteEntity) = p.transportadora == Lojas.SAMSUNG && p.chave != null
                     launch {
-                        lojas.todas(c) { loja ->
+                        lojas.todas(c, manual) { loja ->
                             if (loja != Loja.SAMSUNG) return@todas
                             val pedidos = dao.todos().filter { !it.arquivado && !it.entregue && daSamsung(it) }
                             cronometrar("Rastreio Samsung (${pedidos.size})") { coroutineScope { for (p in pedidos) launch { consultar(p) } } }
@@ -257,6 +260,10 @@ class PacotesRepository(
             )
         }
         return n
+    }
+
+    private companion object {
+        const val RECENTE = 5 * 60_000L
     }
 
     private fun agora() = System.currentTimeMillis()

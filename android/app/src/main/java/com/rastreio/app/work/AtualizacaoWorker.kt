@@ -28,9 +28,7 @@ import java.util.concurrent.TimeUnit
 class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         val c = (applicationContext as RastreioApp).container
-        // O alarme e o periódico podem cair juntos: se acabou de atualizar, não consulta tudo de novo.
-        val recente = System.currentTimeMillis() - c.config.atual().atualizadoEm < RECENTE
-        if (inputData.getBoolean(FORCAR, false) || !recente) c.pacotes.atualizarTudo()
+        c.pacotes.atualizarTudo(manual = inputData.getBoolean(FORCAR, false))
         Result.success()
     } catch (e: CancellationException) {
         throw e
@@ -51,7 +49,6 @@ class AtualizacaoWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val AGORA = "atualizacao-agora"
         private const val ALARME = "atualizacao-alarme"
         private const val FORCAR = "forcar"
-        private const val RECENTE = 5 * 60_000L
 
         private val comInternet = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 

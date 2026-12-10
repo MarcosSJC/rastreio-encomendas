@@ -29,6 +29,22 @@ object ShopeeConta {
     private const val API_LISTA = "/api/v4/order/get_all_order_and_checkout_list"
     private const val API_DETALHE = "/api/v4/order/get_order_detail"
 
+    /**
+     * Está na hora de abrir a conta? Cada leitura abre o site inteiro com o login da pessoa; de 15 em 15 minutos a
+     * Shopee passa a pedir verificação e login de novo. A conta só serve para achar compra nova (o andamento vem do
+     * rastreio público da SPX), então basta de vez em quando. Com verificação pendente não insiste: espera a pessoa.
+     */
+    fun horaDeLer(lidaEm: Long, agora: Long, manual: Boolean, verificar: Boolean): Boolean {
+        if (verificar) return false
+        return lidaEm > agora || agora - lidaEm >= if (manual) MANUAL else AUTOMATICO
+    }
+
+    private const val AUTOMATICO = 4 * 3_600_000L
+    private const val MANUAL = 10 * 60_000L
+
+    /** A página foi para a tela de login, mas o cookie do login continua aqui. */
+    class PediuLogin : ConsultaException("A Shopee pediu o login — confiro de novo na próxima leitura.")
+
     fun ehListaDePedidos(url: String) = url.contains(API_LISTA, ignoreCase = true)
 
     /** Chave guardada no pacote para saber de que pedido ele veio. */
@@ -47,7 +63,10 @@ object ShopeeConta {
      */
     private fun semLogin(resposta: String): Boolean {
         val erro = runCatching { (caminho(Json.parseToJsonElement(resposta), "error") as? JsonPrimitive)?.content }.getOrNull()
-        if (erro == "19") return true
+        return erro == "19" || semCookie()
+    }
+
+    private fun semCookie(): Boolean {
         val cookies = android.webkit.CookieManager.getInstance().getCookie("https://shopee.com.br").orEmpty()
         val usuario = Regex("(?:^|;\\s*)SPC_U=([^;]*)").find(cookies)?.groupValues?.get(1)
         return usuario.isNullOrBlank() || usuario == "-"
@@ -67,7 +86,10 @@ object ShopeeConta {
         if (nav.url != null && !nasCompras(nav)) {
             // Só a página de login quer dizer que o login acabou. A Shopee também manda leituras automáticas
             // para uma verificação anti-robô (/verify/…): aí o login continua valendo, só tenta de novo depois.
-            if (caiuNoLogin(nav)) return null
+            if (caiuNoLogin(nav)) {
+                if (semCookie()) return null
+                throw PediuLogin()
+            }
             Navegador.verificacao("A Shopee pediu uma verificação — abra a Shopee em Lojas e faça a verificação.")
         }
         if (lista == null) {
