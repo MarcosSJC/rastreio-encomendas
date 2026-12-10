@@ -22,6 +22,41 @@ internal static class ShopeeConta
       u.Host.EndsWith ("shopee.com.br", StringComparison.OrdinalIgnoreCase)
       && u.AbsolutePath.StartsWith ("/user/purchase", StringComparison.OrdinalIgnoreCase);
 
+  private const string ApiLista = "/api/v4/order/get_all_order_and_checkout_list";
+
+  /// <summary>A resposta é a lista de pedidos da conta: só chega para quem está logado e sem verificação pendente.</summary>
+  internal static bool EhListaDePedidos (string url, string corpo) =>
+      url.Contains (ApiLista, StringComparison.OrdinalIgnoreCase) && corpo.Contains ("order_or_checkout_data");
+
+  /// <summary>
+  ///     Está na hora de abrir a conta? Cada leitura abre o site inteiro com o login da pessoa; a cada poucos
+  ///     minutos a Shopee passa a pedir verificação e login de novo. A conta só serve para achar compra nova (o
+  ///     andamento vem do rastreio público da SPX), então basta de vez em quando. Com verificação pendente não
+  ///     insiste: espera a pessoa resolver.
+  /// </summary>
+  internal static bool HoraDeLer (DateTime lidaEm, DateTime agora, bool manual, bool verificar) =>
+      !verificar && (lidaEm > agora || agora - lidaEm >= (manual ? TimeSpan.FromMinutes (10) : TimeSpan.FromHours (4)));
+
+  /// <summary>A Shopee mandou a leitura para a verificação anti-robô: o login continua valendo.</summary>
+  internal sealed class VerificacaoException () : Exception ("A Shopee pediu uma verificação — clique em Verificar Shopee nas Conexões.");
+
+  /// <summary>A página foi para a tela de login, mas o cookie do login continua aqui.</summary>
+  internal sealed class PediuLoginException () : Exception ("A Shopee pediu o login — confiro de novo na próxima leitura.");
+
+  /// <summary>Sem o cookie SPC_U com o número da conta (o site põe "-" ou apaga quando sai).</summary>
+  private static async Task<bool> SemCookieAsync (CoreWebView2 web)
+  {
+    var usuario = (await web.CookieManager.GetCookiesAsync ("https://shopee.com.br")).FirstOrDefault (c => c.Name == "SPC_U")?.Value;
+    return string.IsNullOrWhiteSpace (usuario) || usuario == "-";
+  }
+
+  private static bool NoLogin (string? endereco) => CaminhoContem (endereco, "login") || CaminhoContem (endereco, "signup");
+
+  private static bool NaVerificacao (string? endereco) => CaminhoContem (endereco, "/verify/");
+
+  private static bool CaminhoContem (string? endereco, string parte) =>
+      Uri.TryCreate (endereco, UriKind.Absolute, out var u) && u.AbsolutePath.Contains (parte, StringComparison.OrdinalIgnoreCase);
+
   /// <summary>Chave guardada no pacote para saber de que pedido ele veio.</summary>
   internal static string Chave (string pedido) => "shopee:" + pedido;
 
@@ -38,11 +73,25 @@ internal static class ShopeeConta
       ctl.IsVisible = false;
       var web = ctl.CoreWebView2;
 
-      var lista = await CapturarAsync (web, PaginaCompras, "/api/v4/order/get_all_order_and_checkout_list");
+      var lista = await CapturarAsync (web, PaginaCompras, ApiLista);
       if (web.Source is { } fonte && !NasCompras (new Uri (fonte)))
-        return null;
+      {
+        // Só a página de login quer dizer que o login acabou; na verificação anti-robô ele continua valendo.
+        if (!NoLogin (fonte))
+          throw new VerificacaoException ();
+        if (await SemCookieAsync (web))
+          return null;
+        throw new PediuLoginException ();
+      }
       if (lista is null)
         throw new HttpRequestException ("A Shopee não respondeu.");
+      if (!lista.Contains ("order_or_checkout_data"))
+      {
+        // Sem login a API responde (erro 19), mas sem a lista. Outra recusa (limite de acessos) é passageira.
+        if (System.Text.RegularExpressions.Regex.IsMatch (lista, @"""error""\s*:\s*19\b") || await SemCookieAsync (web))
+          return null;
+        throw new InvalidOperationException ("A Shopee não mostrou as compras agora — tento de novo depois.");
+      }
       // Ainda logado: guarda os cookies de login renovados (senão somem ao fechar o app).
       await ConexaoForm.GuardarSessaoAsync (web.CookieManager, new Uri (web.Source));
 
@@ -181,10 +230,15 @@ internal static class ShopeeConta
       await Task.WhenAny (resposta.Task, carregou.Task, Task.Delay (TimeSpan.FromSeconds (40)));
       if (resposta.Task.IsCompleted)
         return resposta.Task.Result;
-      if (web.Source is { } fonte && new Uri (fonte).AbsolutePath.Contains ("login", StringComparison.OrdinalIgnoreCase))
-        return null;
-      var fim = await Task.WhenAny (resposta.Task, Task.Delay (TimeSpan.FromSeconds (20)));
-      return fim == resposta.Task ? resposta.Task.Result : null;
+      // A página pode abrir as compras e só depois pular para a verificação: confere a cada meio segundo.
+      for (var limite = DateTime.UtcNow.AddSeconds (20); DateTime.UtcNow < limite;)
+      {
+        if (NoLogin (web.Source) || NaVerificacao (web.Source))
+          return null;
+        if (await Task.WhenAny (resposta.Task, Task.Delay (500)) == resposta.Task)
+          return resposta.Task.Result;
+      }
+      return null;
     }
     finally
     {
