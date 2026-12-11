@@ -11,12 +11,11 @@ enum class Loja(
     val grupo: String,
     val pagina: String,
     /**
-     * O login é detectado pela lista de pedidos que a página recebe, não pelo endereço: a Shopee mostra
-     * "Minhas compras" por um instante antes de mandar para o login; o Rastreaê não muda de endereço.
+     * O login é detectado pela lista de pedidos que a página recebe, não pelo endereço (o Rastreaê não muda
+     * de endereço).
      */
     val porResposta: Boolean = false,
 ) {
-    SHOPEE("Shopee", "Marketplaces", ShopeeConta.PAGINA_COMPRAS, porResposta = true),
     AMAZON("Amazon", "Marketplaces", Amazon.PAGINA_PEDIDOS),
     MERCADO_LIVRE("Mercado Livre", "Marketplaces", MercadoLivre.PAGINA_COMPRAS),
     SAMSUNG("Samsung", "Marketplaces", SamsungConta.PAGINA_LOGIN),
@@ -27,7 +26,6 @@ enum class Loja(
 
     /** Logado = a página recebeu a lista de pedidos da conta. */
     fun logado(r: Resposta): Boolean = r.status == 200 && when (this) {
-        SHOPEE -> ShopeeConta.ehListaDePedidos(r.url) && r.corpo.contains("order_or_checkout_data")
         RASTREAE -> Rastreae.ehListaDeEncomendas(r.url)
         else -> false
     }
@@ -37,7 +35,6 @@ enum class Loja(
         val host = u.host ?: return false
         val caminho = u.path ?: ""
         return when (this) {
-            SHOPEE -> false
             AMAZON -> Amazon.naPaginaDePedidos(u)
             MERCADO_LIVRE -> host.startsWith("myaccount.mercadolivre", true) && caminho.contains("my_purchases", true)
             SAMSUNG -> host.equals("shop.samsung.com", true) && caminho.startsWith("/br/account", true)
@@ -57,7 +54,6 @@ enum class Loja(
     /** Sites onde fica o login da loja (para sair da conta ao desconectar). */
     val sites: List<String>
         get() = when (this) {
-            SHOPEE -> listOf("https://shopee.com.br")
             AMAZON -> listOf("https://www.amazon.com.br")
             MERCADO_LIVRE -> listOf("https://www.mercadolivre.com.br", "https://myaccount.mercadolivre.com.br")
             SAMSUNG -> listOf("https://shop.samsung.com", "https://account.samsung.com")

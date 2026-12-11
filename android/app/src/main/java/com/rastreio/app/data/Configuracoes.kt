@@ -74,9 +74,6 @@ data class Config(
     /** Portaria: hora da última leitura que deu certo e o erro da última que falhou (null se deu certo). */
     val portariaLidaEm: Long = 0,
     val portariaErro: String? = null,
-    /** Shopee: hora da última leitura da conta e quantas leituras seguidas caíram na tela de login. */
-    val shopeeLidaEm: Long = 0,
-    val shopeeQuedas: Int = 0,
     /** Horários de retirada na portaria (o LembretesRetirada do PC). */
     val lembretes: List<LembreteRetirada> = emptyList(),
     val lembrarSoComEncomenda: Boolean = true,
@@ -128,8 +125,6 @@ class ConfiguracoesRepository(context: Context) {
         val VERIFICAR = stringSetPreferencesKey("lojas_verificar")
         val PORTARIA_AVISADOS = stringPreferencesKey("portaria_avisados")
         val PORTARIA_EXCLUIDOS = stringSetPreferencesKey("portaria_excluidos")
-        val SHOPEE_LIDA = longPreferencesKey("shopee_lida_em")
-        val SHOPEE_QUEDAS = intPreferencesKey("shopee_quedas")
         val PORTARIA_LIDA = longPreferencesKey("portaria_lida_em")
         val PORTARIA_ERRO = stringPreferencesKey("portaria_erro")
         val LEMBRETES = stringPreferencesKey("lembretes_retirada")
@@ -164,8 +159,6 @@ class ConfiguracoesRepository(context: Context) {
                 portariaAvisados = p[K.PORTARIA_AVISADOS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
                 portariaExcluidos = p[K.PORTARIA_EXCLUIDOS] ?: emptySet(),
                 portariaLidaEm = p[K.PORTARIA_LIDA] ?: 0,
-                shopeeLidaEm = p[K.SHOPEE_LIDA] ?: 0,
-                shopeeQuedas = p[K.SHOPEE_QUEDAS] ?: 0,
                 portariaErro = p[K.PORTARIA_ERRO],
                 lembretes = p[K.LEMBRETES]?.let { runCatching { json.decodeFromString(listaLembretes, it) }.getOrNull() } ?: emptyList(),
                 lembrarSoComEncomenda = p[K.SO_COM_ENCOMENDA] ?: true,
@@ -187,11 +180,6 @@ class ConfiguracoesRepository(context: Context) {
 
     suspend fun conectada(loja: com.rastreio.app.data.conexoes.Loja, v: Boolean) = store.edit {
         val atual = it[K.CONECTADAS] ?: emptySet()
-        if (v && loja == com.rastreio.app.data.conexoes.Loja.SHOPEE) {
-            // Acabou de entrar (ou de resolver a verificação): lê já, sem esperar a próxima vez.
-            it.remove(K.SHOPEE_LIDA)
-            it.remove(K.SHOPEE_QUEDAS)
-        }
         it[K.CONECTADAS] = if (v) atual + loja.name else atual - loja.name
     }
 
@@ -205,12 +193,6 @@ class ConfiguracoesRepository(context: Context) {
             if (mudou) it[K.VERIFICAR] = novo
         }
         return mudou
-    }
-
-    /** A conta da Shopee foi lida agora; [quedas] = leituras seguidas que caíram na tela de login. */
-    suspend fun shopeeLida(quedas: Int) = store.edit {
-        it[K.SHOPEE_LIDA] = System.currentTimeMillis()
-        it[K.SHOPEE_QUEDAS] = quedas
     }
 
     /** Resultado da leitura da portaria: sem [erro], guarda a hora; com erro, guarda a mensagem. */

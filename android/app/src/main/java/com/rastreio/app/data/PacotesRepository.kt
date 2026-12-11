@@ -140,7 +140,7 @@ class PacotesRepository(
                     val samsungDepois = c.conectada(Loja.SAMSUNG)
                     fun daSamsung(p: PacoteEntity) = p.transportadora == Lojas.SAMSUNG && p.chave != null
                     launch {
-                        lojas.todas(c, manual) { loja ->
+                        lojas.todas(c) { loja ->
                             if (loja != Loja.SAMSUNG) return@todas
                             val pedidos = dao.todos().filter { !it.arquivado && !it.entregue && daSamsung(it) }
                             cronometrar("Rastreio Samsung (${pedidos.size})") { coroutineScope { for (p in pedidos) launch { consultar(p) } } }
