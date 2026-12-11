@@ -32,6 +32,13 @@ internal sealed class ConexaoForm : Form
   [System.ComponentModel.DesignerSerializationVisibility (System.ComponentModel.DesignerSerializationVisibility.Hidden)]
   internal bool ManterSessao { get; init; }
 
+  /// <summary>
+  ///     Para sites que mostram a página de pedidos por um instante antes de mandar para o login ou a verificação
+  ///     (Shopee): em vez do endereço, o login é reconhecido por uma resposta (endereço, conteúdo) que a página recebe.
+  /// </summary>
+  [System.ComponentModel.DesignerSerializationVisibility (System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+  internal Func<string, string, bool>? LogadoPelaResposta { get; init; }
+
   public ConexaoForm (Icon? icone, string loja, string pagina, Func<Uri, bool> logado)
   {
     _pagina = pagina;
@@ -70,8 +77,10 @@ internal sealed class ConexaoForm : Form
     {
       await _web.EnsureCoreWebView2Async (await MercadoLivre.AmbienteAsync ());
       _web.CoreWebView2.NavigationCompleted += (_, _) => AoCarregar ();
-      // Sites de página única trocam de endereço sem recarregar.
+      // Sites de página única (Shopee) trocam de endereço sem recarregar.
       _web.CoreWebView2.SourceChanged += (_, _) => AoCarregar ();
+      if (LogadoPelaResposta is not null)
+        _web.CoreWebView2.WebResourceResponseReceived += AoReceber;
       _web.CoreWebView2.Navigate (_pagina);
     }
     catch (Exception ex)
@@ -80,11 +89,31 @@ internal sealed class ConexaoForm : Form
     }
   }
 
+  private async void AoReceber (object? s, Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs e)
+  {
+    try
+    {
+      // Só as APIs: imagens e scripts da página não interessam.
+      if (Conectado || e.Response.StatusCode != 200 || !e.Request.Uri.Contains ("/api/", StringComparison.OrdinalIgnoreCase))
+        return;
+      using var fluxo = await e.Response.GetContentAsync ();
+      if (fluxo is null)
+        return;
+      using var leitor = new StreamReader (fluxo);
+      if (LogadoPelaResposta! (e.Request.Uri, await leitor.ReadToEndAsync ()) && !Conectado && !IsDisposed)
+        Conectou (new Uri (_pagina));
+    }
+    catch
+    {
+      // resposta sem conteúdo ou janela fechada: espera a próxima
+    }
+  }
+
   private void AoCarregar ()
   {
     if (Conectado || _web.Source is not { } u)
       return;
-    if (!_logado (u))
+    if (LogadoPelaResposta is not null || !_logado (u))
     {
       // Depois do login alguns sites voltam para a página inicial: abre a página de pedidos de novo.
       // A primeira página fora dela é a de login (mesmo sem "login" no endereço); quando o endereço

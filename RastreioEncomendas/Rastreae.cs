@@ -77,20 +77,7 @@ internal static class Rastreae
       // Histórico de cada uma: a página de resultado do próprio site.
       for (var i = 0; i < itens.Count; i++)
       {
-        var json = await CapturarAsync (web, PaginaResultado (itens[i].Codigo),
-            u => u.Contains (Api + "rastreamentos/", StringComparison.OrdinalIgnoreCase));
-        if (json is null)
-          continue;
-        using var d = JsonDocument.Parse (json);
-        var raiz = d.RootElement;
-        itens[i] = itens[i] with
-        {
-          Eventos = Historico (raiz),
-          Previsao = itens[i].Previsao ?? Data (Primeiro (raiz, "dataChegadaVendida", "previsaoEntrega")),
-          Situacao = itens[i].Situacao ?? Primeiro (raiz, "situacaoEncomenda", "situacao"),
-          // O Rastreaê não diz a loja; mostra a transportadora (ex.: "Dias_hub" → "Dias hub").
-          Titulo = itens[i].Titulo ?? Primeiro (raiz, "transportadora")?.Replace ('_', ' ')
-        };
+        itens[i] = await ComHistoricoAsync (web, itens[i]) ?? itens[i];
       }
       return itens;
     }
@@ -98,6 +85,46 @@ internal static class Rastreae
     {
       ctl.Close ();
     }
+  }
+
+  /// <summary>Histórico de encomendas pelo código: a página de resultado abre sem login. As que o site não mostrar ficam de fora.</summary>
+  internal static async Task<List<EncomendaRastreae>> LerPorCodigoAsync (IntPtr janela, IEnumerable<string> codigos)
+  {
+    var amb = await MercadoLivre.AmbienteAsync ();
+    var ctl = await amb.CreateCoreWebView2ControllerAsync (janela);
+    try
+    {
+      ctl.IsVisible = false;
+      var itens = new List<EncomendaRastreae> ();
+      foreach (var codigo in codigos)
+        if (await ComHistoricoAsync (ctl.CoreWebView2, new EncomendaRastreae (codigo, null, null, null, null, new List<Evento> ()))
+            is { Eventos.Count: > 0 } e)
+          itens.Add (e);
+      return itens;
+    }
+    finally
+    {
+      ctl.Close ();
+    }
+  }
+
+  /// <summary>Abre a página de resultado da encomenda e completa com o que ela recebe, ou <c>null</c> se não vier nada.</summary>
+  private static async Task<EncomendaRastreae?> ComHistoricoAsync (CoreWebView2 web, EncomendaRastreae e)
+  {
+    var json = await CapturarAsync (web, PaginaResultado (e.Codigo),
+        u => u.Contains (Api + "rastreamentos/", StringComparison.OrdinalIgnoreCase));
+    if (json is null)
+      return null;
+    using var d = JsonDocument.Parse (json);
+    var raiz = d.RootElement;
+    return e with
+    {
+      Eventos = Historico (raiz),
+      Previsao = e.Previsao ?? Data (Primeiro (raiz, "dataChegadaVendida", "previsaoEntrega")),
+      Situacao = e.Situacao ?? Primeiro (raiz, "situacaoEncomenda", "situacao"),
+      // O Rastreaê não diz a loja; mostra a transportadora (ex.: "Dias_hub" → "Dias hub").
+      Titulo = e.Titulo ?? Primeiro (raiz, "transportadora")?.Replace ('_', ' ')
+    };
   }
 
   /// <summary>Situações da aba "Finalizadas" do Rastreaê (entregue, cancelada, devolvida…).</summary>
