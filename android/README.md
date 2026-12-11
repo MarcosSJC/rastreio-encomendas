@@ -25,7 +25,7 @@ Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03
 
 ## Contas conectadas (botão Conectar lojas)
 
-Os mesmos botões **Conectar** do PC: **Amazon, Mercado Livre, Samsung, Ultrafarma, Rastreaê e a
+Os mesmos botões **Conectar** do PC: **Shopee, Amazon, Mercado Livre, Samsung, Ultrafarma, Rastreaê e a
 portaria (CPRO)**. O site da loja abre dentro do app, você entra com e-mail e senha (a senha vai só para a loja)
 e o login fica guardado no navegador interno. A partir daí cada atualização abre as páginas de pedidos escondidas
 e traz as compras para a lista, como no PC (só as do último mês; as concluídas não são reabertas).
@@ -53,7 +53,7 @@ Linha de comando: `./gradlew :app:assembleDebug` gera `app/build/outputs/apk/deb
 ```
 app/src/main/java/com/rastreio/app/
 ├── data/fontes/        Correios.kt, Shopee.kt, Samsung.kt, Telegram.kt (portados do C#)
-├── data/conexoes/      contas das lojas: Navegador (WebView escondido), Amazon, MercadoLivre,
+├── data/conexoes/      contas das lojas: Navegador (WebView escondido), Amazon, MercadoLivre, ShopeeConta,
 │                       SamsungConta, Ultrafarma, Rastreae, Cpro (portados do C#)
 ├── data/SincronizacaoLojas.kt  traz as compras das contas para a lista
 ├── data/               PacotesRepository (Adicionar, ConsultarAsync, AtualizarTudoAsync), AvisosRepository, Configuracoes

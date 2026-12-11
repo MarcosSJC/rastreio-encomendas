@@ -87,20 +87,31 @@ object Rastreae {
         // Histórico de cada uma: a página de resultado do próprio site.
         for (i in itens.indices) {
             if (pular(itens[i].codigo) && entregue(itens[i].situacao)) continue
-            nav.limparRespostas()
-            nav.navegar(paginaResultado(itens[i].codigo))
-            val json = nav.esperarResposta(40_000) { it.contains(API + "rastreamentos/", true) }?.corpo ?: continue
-            val raiz = runCatching { Json.parseToJsonElement(json) }.getOrNull() ?: continue
-            val e = itens[i]
-            itens[i] = e.copy(
-                eventos = historico(raiz),
-                previsao = e.previsao ?: data(primeiro(raiz, "dataChegadaVendida", "previsaoEntrega")),
-                situacao = e.situacao ?: primeiro(raiz, "situacaoEncomenda", "situacao"),
-                // O Rastreaê não diz a loja; mostra a transportadora (ex.: "Dias_hub" → "Dias hub").
-                titulo = e.titulo ?: primeiro(raiz, "transportadora")?.replace('_', ' '),
-            )
+            comHistorico(nav, itens[i])?.let { itens[i] = it }
         }
         return itens
+    }
+
+    /** Histórico de encomendas pelo código: a página de resultado abre sem login. As que o site não mostrar ficam de fora. */
+    suspend fun lerPorCodigo(nav: Navegador, codigos: List<String>): List<EncomendaRastreae> {
+        if (!nav.temCaptura) throw ConsultaException("Atualize o \"Android System WebView\" na Play Store para ler o Rastreaê.")
+        return codigos.mapNotNull { comHistorico(nav, EncomendaRastreae(it, null, null, null, null, emptyList())) }
+            .filter { it.eventos.isNotEmpty() }
+    }
+
+    /** Abre a página de resultado da encomenda e completa com o que ela recebe, ou null se não vier nada. */
+    private suspend fun comHistorico(nav: Navegador, e: EncomendaRastreae): EncomendaRastreae? {
+        nav.limparRespostas()
+        nav.navegar(paginaResultado(e.codigo))
+        val json = nav.esperarResposta(40_000) { it.contains(API + "rastreamentos/", true) }?.corpo ?: return null
+        val raiz = runCatching { Json.parseToJsonElement(json) }.getOrNull() ?: return null
+        return e.copy(
+            eventos = historico(raiz),
+            previsao = e.previsao ?: data(primeiro(raiz, "dataChegadaVendida", "previsaoEntrega")),
+            situacao = e.situacao ?: primeiro(raiz, "situacaoEncomenda", "situacao"),
+            // O Rastreaê não diz a loja; mostra a transportadora (ex.: "Dias_hub" → "Dias hub").
+            titulo = e.titulo ?: primeiro(raiz, "transportadora")?.replace('_', ' '),
+        )
     }
 
     /**

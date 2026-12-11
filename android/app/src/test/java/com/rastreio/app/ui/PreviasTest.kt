@@ -81,7 +81,7 @@ class PreviasTest {
         entreguesParaArquivar = pacotes.filter { it.entregue },
         novidades = setOf(2L),
         avisosNaoLidos = 2,
-        config = Config(atualizadoEm = t(6, 10), intervaloMinutos = 60, conectadas = setOf("AMAZON", "SAMSUNG")),
+        config = Config(atualizadoEm = t(6, 10), intervaloMinutos = 60, conectadas = setOf("SHOPEE", "AMAZON", "SAMSUNG")),
         portariaAguardando = 2,
     )
 

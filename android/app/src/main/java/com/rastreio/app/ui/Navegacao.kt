@@ -49,9 +49,7 @@ fun Navegacao(destinos: Flow<Destino>) {
             when (d) {
                 is Destino.Pacote -> nav.navigate(DetalheRota(d.id)) { launchSingleTop = true }
                 Destino.Avisos -> nav.navigate(AvisosRota) { launchSingleTop = true }
-                is Destino.AbrirLoja ->
-                    // Aviso antigo de uma loja que não existe mais (Shopee): só abre o app.
-                    if (Loja.entries.any { it.name == d.nome }) nav.navigate(LoginLojaRota(d.nome)) { launchSingleTop = true }
+                is Destino.AbrirLoja -> nav.navigate(LoginLojaRota(d.nome)) { launchSingleTop = true }
                 is Destino.Adicionar -> nav.navigate(AdicionarRota(texto = d.texto))
             }
         }

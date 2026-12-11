@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +27,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 
-/** Uma resposta que a própria página recebeu (Rastreaê). */
+/** Uma resposta que a própria página recebeu (Shopee, Rastreaê). */
 data class Resposta(val url: String, val status: Int, val corpo: String)
 
 /**
@@ -37,7 +39,7 @@ class Navegador private constructor(private val web: WebView) {
     private val respostas = Channel<Resposta>(Channel.UNLIMITED)
     private var carregou: CompletableDeferred<Unit>? = null
 
-    /** O WebView do celular consegue ler as respostas que a página recebe (Rastreaê). */
+    /** O WebView do celular consegue ler as respostas que a página recebe (Shopee, Rastreaê). */
     var temCaptura = false
         private set
 
@@ -87,6 +89,48 @@ class Navegador private constructor(private val web: WebView) {
         throw java.io.InterruptedIOException("sem resposta")
     }
 
+    /**
+     * Abre a página e devolve a primeira resposta capturada que passe no [filtro] assim que ela chegar, sem esperar
+     * a página terminar de carregar (a Shopee: a lista de compras chega bem antes do fim da página). Se a página
+     * carregar antes, espera mais [depois] ms, a não ser que [desistir] diga que não adianta (caiu no login).
+     */
+    suspend fun abrirECapturar(endereco: String, depois: Long, desistir: () -> Boolean, filtro: (String) -> Boolean): Resposta? {
+        limparRespostas()
+        val pronto = CompletableDeferred<Unit>()
+        carregou = pronto
+        web.loadUrl(endereco)
+        // Até a página carregar (no máximo 40 s): a resposta, ou null quando carregou primeiro.
+        var carregouPrimeiro = false
+        val r = withTimeoutOrNull(40_000) {
+            while (true) {
+                val proxima = select<Resposta?> {
+                    respostas.onReceive { it }
+                    pronto.onAwait { null }
+                }
+                if (proxima == null) {
+                    carregouPrimeiro = true
+                    break
+                }
+                if (filtro(proxima.url) && proxima.status == 200) return@withTimeoutOrNull proxima
+            }
+            null
+        }
+        if (r != null) return r
+        if (!carregouPrimeiro) return null
+        // Carregou sem a resposta: espera mais um pouco, conferindo a cada meio segundo se a página foi parar
+        // onde a resposta nunca vem (a Shopee carrega as compras e só depois pula para a verificação).
+        val limite = System.currentTimeMillis() + depois
+        while (System.currentTimeMillis() < limite) {
+            if (desistir()) return null
+            val proxima = select<Resposta?> {
+                respostas.onReceive { it }
+                onTimeout(500) { null }
+            }
+            if (proxima != null && filtro(proxima.url) && proxima.status == 200) return proxima
+        }
+        return null
+    }
+
     /** Esquece as respostas capturadas até agora. */
     fun limparRespostas() {
         while (respostas.tryReceive().isSuccess) continue
@@ -107,9 +151,12 @@ class Navegador private constructor(private val web: WebView) {
          * destes sites conseguem mandar respostas para o app.
          */
         private val CAPTURAR = listOf(
+            "/api/v4/order/get_all_order_and_checkout_list",
+            "/api/v4/order/get_order_detail",
             "rastreae.api.mandae.com.br/v2/",
         )
         private val ORIGENS = setOf(
+            "https://shopee.com.br", "https://*.shopee.com.br",
             "https://rastreae.com.br", "https://*.rastreae.com.br",
         )
 
@@ -180,7 +227,7 @@ class Navegador private constructor(private val web: WebView) {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
                 !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
             ) {
-                return false // WebView antigo: o Rastreaê não consegue ler as compras
+                return false // WebView antigo: Shopee e Rastreaê não conseguem ler as compras
             }
             WebViewCompat.addWebMessageListener(web, "RastreioPonte", ORIGENS) { _, mensagem, _, _, _ ->
                 val o = runCatching { Json.parseToJsonElement(mensagem.data ?: "") as JsonObject }.getOrNull()
