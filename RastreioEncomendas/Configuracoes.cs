@@ -29,18 +29,6 @@ internal sealed class Configuracoes
   /// <summary>Pedidos da Amazon que o usuário excluiu (não voltam sozinhos).</summary>
   public List<string> AmazonIgnorados { get; set; } = new ();
 
-  /// <summary>Conta da Shopee conectada (login feito na janela do app).</summary>
-  public bool ShopeeConectado { get; set; }
-
-  /// <summary>Última leitura da conta da Shopee (que é espaçada: ver <see cref="ShopeeConta.HoraDeLer" />).</summary>
-  public DateTime ShopeeLidaEm { get; set; }
-
-  /// <summary>Leituras seguidas da Shopee que caíram na tela de login.</summary>
-  public int ShopeeQuedas { get; set; }
-
-  /// <summary>A Shopee pediu uma verificação (captcha) e espera o usuário resolver.</summary>
-  public bool ShopeeVerificar { get; set; }
-
   public bool UltrafarmaConectado { get; set; }
 
   public bool SamsungConectado { get; set; }
@@ -48,9 +36,6 @@ internal sealed class Configuracoes
   public List<string> SamsungIgnorados { get; set; } = new ();
 
   public List<string> UltrafarmaIgnorados { get; set; } = new ();
-
-  /// <summary>Compras da Shopee que o usuário excluiu (não voltam sozinhas).</summary>
-  public List<string> ShopeeIgnorados { get; set; } = new ();
 
   /// <summary>Portaria do condomínio (CPRO) conectada.</summary>
   public bool CproConectado { get; set; }

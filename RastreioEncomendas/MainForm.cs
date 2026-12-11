@@ -42,7 +42,6 @@ internal sealed class MainForm : Form
   private readonly Button _conectarMl = new ();
   private readonly Button _conectarRastreae = new ();
   private readonly Button _conectarAmazon = new ();
-  private readonly Button _conectarShopee = new ();
   private readonly Button _conectarUltrafarma = new ();
   private readonly Button _conectarSamsung = new ();
 
@@ -159,7 +158,7 @@ internal sealed class MainForm : Form
     var menu = new MenuGrande ();
     var abrir = menu.Items.Add ("Abrir", null, (_, _) => MostrarJanela ());
     abrir.Font = new Font (menu.Font, FontStyle.Bold);
-    menu.Items.Add ("Atualizar agora", null, async (_, _) => await AtualizarTudoAsync (manual: true));
+    menu.Items.Add ("Atualizar agora", null, async (_, _) => await AtualizarTudoAsync ());
     menu.Items.Add (new ToolStripSeparator ());
     menu.Items.Add ("Sair", null, (_, _) => Sair ());
 
@@ -898,31 +897,6 @@ internal sealed class MainForm : Form
         await AtualizarTudoAsync ();
       }
     };
-    _conectarShopee.AutoSize = true;
-    _conectarShopee.Padding = new Padding (10, 2, 10, 2);
-    _conectarShopee.Margin = new Padding (0, 0, 8, 0);
-    AtualizarBotaoShopee ();
-    _acaoConectar[_conectarShopee] = async () =>
-    {
-      bool conectou;
-      using (var f = new ConexaoForm (Icon, "Shopee", ShopeeConta.PaginaCompras, ShopeeConta.NasCompras)
-             { ManterSessao = true, LogadoPelaResposta = ShopeeConta.EhListaDePedidos })
-      {
-        f.ShowDialog (this);
-        conectou = f.Conectado;
-      }
-      if (conectou)
-      {
-        _config.ShopeeConectado = true;
-        // Acabou de entrar (ou de resolver a verificação): lê já, sem esperar a próxima vez.
-        _config.ShopeeVerificar = false;
-        _config.ShopeeQuedas = 0;
-        _config.ShopeeLidaEm = default;
-        _config.Salvar ();
-        AtualizarBotaoShopee ();
-        await AtualizarTudoAsync ();
-      }
-    };
     _conectarUltrafarma.AutoSize = true;
     _conectarUltrafarma.Padding = new Padding (10, 2, 10, 2);
     _conectarUltrafarma.Margin = new Padding (0, 0, 8, 0);
@@ -968,7 +942,7 @@ internal sealed class MainForm : Form
     _atualizar.Padding = new Padding (12, 2, 12, 2);
     _atualizar.Margin = new Padding (0);
     Theme.StylePrimaryButton (_atualizar);
-    _atualizar.Click += async (_, _) => await AtualizarTudoAsync (manual: true);
+    _atualizar.Click += async (_, _) => await AtualizarTudoAsync ();
     rodape.Controls.Add (_status, 0, 0);
     _conexoes.AutoSize = true;
     _conexoes.AutoSizeMode = AutoSizeMode.GrowAndShrink; // "Voltar" é bem mais curto que "Conexões (…)"
@@ -1007,26 +981,6 @@ internal sealed class MainForm : Form
     AtualizarBotaoConexoes ();
   }
 
-  private void AtualizarBotaoShopee ()
-  {
-    if (_config.ShopeeConectado && _config.ShopeeVerificar)
-    {
-      _conectarShopee.Text = "⚠ Verificar Shopee";
-      Theme.StyleOutlineButton (_conectarShopee);
-    }
-    else if (_config.ShopeeConectado)
-    {
-      _conectarShopee.Text = "✔ Conectado à Shopee";
-      Theme.StyleAccentButton (_conectarShopee);
-    }
-    else
-    {
-      _conectarShopee.Text = "Conectar Shopee";
-      Theme.StyleOutlineButton (_conectarShopee);
-    }
-    AtualizarBotaoConexoes ();
-  }
-
   private void AtualizarBotaoAmazon ()
   {
     if (_config.AmazonConectado)
@@ -1046,7 +1000,7 @@ internal sealed class MainForm : Form
 
   private Button[] LojasDoGrupo (string grupo) => grupo switch
   {
-    "Marketplaces" => new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung },
+    "Marketplaces" => new[] { _conectarAmazon, _conectarMl, _conectarSamsung },
     "Farmácias" => new[] { _conectarUltrafarma },
     _ => new[] { _conectarRastreae }
   };
@@ -1097,7 +1051,7 @@ internal sealed class MainForm : Form
 
   private void AtualizarBotaoConexoes ()
   {
-    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung, _conectarUltrafarma, _conectarRastreae }
+    var ligados = new[] { _conectarAmazon, _conectarMl, _conectarSamsung, _conectarUltrafarma, _conectarRastreae }
         .Count (b => b.Text.StartsWith ("✔"));
     _conexoes.Text = _conexoesAbertas ? "◂  Voltar" : (ligados == 0 ? "🔗  Conectar lojas  ▸" : $"🔗  Conexões ({ligados} conectadas)  ▸");
     // Conexões e as lojas em verde-água; os grupos no roxo; "Voltar" só contornado de verde (fundo branco),
@@ -1907,12 +1861,6 @@ internal sealed class MainForm : Form
         _config.MercadoLivreIgnorados.Add (p.Codigo);
         _config.Salvar ();
       }
-      if (DaContaShopee (p) && !_config.ShopeeIgnorados.Contains (p.Chave!))
-      {
-        _config.ShopeeIgnorados.Add (p.Chave!);
-        _config.ShopeeIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
       if (p.Transportadora == Samsung.Transportadora && p.Pedido is { } pedSamsung && !_config.SamsungIgnorados.Contains (pedSamsung))
       {
         _config.SamsungIgnorados.Add (pedSamsung);
@@ -1938,14 +1886,13 @@ internal sealed class MainForm : Form
     PreencherLista ();
   }
 
-  /// <param name="manual">O usuário pediu (a conta da Shopee é lida com menos espera que nas automáticas).</param>
-  private async Task AtualizarTudoAsync (bool manual = false)
+  private async Task AtualizarTudoAsync ()
   {
     if (_atualizando)
       return;
-    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.ShopeeConectado && !_config.UltrafarmaConectado && !_config.SamsungConectado)
+    if (_pacotes.Count == 0 && !MercadoLivre.JaConectou && !_config.RastreaeConectado && !_config.AmazonConectado && !_config.UltrafarmaConectado && !_config.SamsungConectado)
     {
-      _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Shopee, Amazon, Ultrafarma, Mercado Livre, Rastreaê) para começar.";
+      _status.Text = "Cole um código de rastreio acima ou conecte uma loja (Amazon, Ultrafarma, Mercado Livre, Rastreaê) para começar.";
       return;
     }
     _atualizando = true;
@@ -1958,13 +1905,11 @@ internal sealed class MainForm : Form
     var tarefas = new List<Task> ();
     if (_config.CproConectado)
       tarefas.Add (SincronizarPortariaAsync ());
-    // Mesmo com a conta desconectada, as compras dela que já estão na lista seguem pelo rastreio público.
-    tarefas.Add (ShopeeAsync (manual));
     if (_config.SamsungConectado)
       tarefas.Add (SamsungAsync ());
     // Pedido da conta Samsung ainda sem link de rastreio: o histórico vem da conta, não da consulta.
     // Com a conta conectada, os da Samsung são consultados depois dela (ela pode trazer pedido novo).
-    tarefas.AddRange (_pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !DaContaShopee (p) && !p.Arquivado
+    tarefas.AddRange (_pacotes.Where (p => !p.DoMercadoLivre && !p.DoRastreae && !p.DoAmazon && !p.DaUltrafarma && !p.Arquivado
                                            && !(p.Transportadora == Samsung.Transportadora && (p.Chave is null || _config.SamsungConectado))).ToList ()
         .Select (ConsultarAsync));
     if (MercadoLivre.JaConectou)
@@ -2677,118 +2622,6 @@ internal sealed class MainForm : Form
   }
 
 
-  /// <summary>
-  ///     O andamento das compras da Shopee vem do rastreio público (SPX), sem entrar na conta; a conta só é aberta
-  ///     de vez em quando, para achar compra nova.
-  /// </summary>
-  private async Task ShopeeAsync (bool manual)
-  {
-    var rastreadas = await RastrearShopeeAsync (new HashSet<string> ());
-    if (!_config.ShopeeConectado
-        || !ShopeeConta.HoraDeLer (_config.ShopeeLidaEm, DateTime.Now, manual, _config.ShopeeVerificar))
-      return;
-    await SincronizarShopeeAsync (rastreadas);
-    _config.ShopeeLidaEm = DateTime.Now;
-    _config.Salvar ();
-    // Compra que acabou de chegar: já fica com o histórico da SPX, o mesmo das próximas atualizações.
-    await RastrearShopeeAsync (rastreadas);
-  }
-
-  /// <summary>Consulta na SPX as compras da conta em andamento, menos as de <paramref name="menos" />; devolve as que deram certo.</summary>
-  private async Task<HashSet<string>> RastrearShopeeAsync (HashSet<string> menos)
-  {
-    var certas = new HashSet<string> ();
-    await Task.WhenAll (_pacotes.Where (p => DaContaShopee (p) && !p.Arquivado && !p.Entregue && !menos.Contains (p.Chave!)).ToList ()
-        .Select (async p =>
-        {
-          try
-          {
-            p.Eventos = await Shopee.ConsultarAsync (p.Codigo);
-            if (p.Entregue)
-              p.Finalizado = true;
-            p.Erro = null;
-            p.ConsultadoEm = DateTime.Now;
-            certas.Add (p.Chave!);
-          }
-          catch
-          {
-            // entregue por outra transportadora ou a SPX fora do ar: fica com o que a conta mostra
-          }
-        }));
-    return certas;
-  }
-
-  /// <summary>Traz as compras da conta da Shopee com código de rastreio (menos as já acompanhadas pela SPX).</summary>
-  private async Task SincronizarShopeeAsync (HashSet<string> rastreadas)
-  {
-    var daConta = _pacotes.Where (DaContaShopee).ToList ();
-    List<CompraShopee>? compras;
-    try
-    {
-      compras = await ShopeeConta.LerComprasAsync (Handle, pedido =>
-          _config.ShopeeIgnorados.Contains (ShopeeConta.Chave (pedido))
-          || rastreadas.Contains (ShopeeConta.Chave (pedido))
-          || daConta.Any (p => p.Chave == ShopeeConta.Chave (pedido) && p.Finalizado));
-      _config.ShopeeQuedas = 0;
-    }
-    catch (ShopeeConta.PediuLoginException) when (_config.ShopeeQuedas >= 1)
-    {
-      compras = null; // segunda vez seguida: o login caiu mesmo
-    }
-    catch (Exception ex)
-    {
-      if (ex is ShopeeConta.PediuLoginException)
-        _config.ShopeeQuedas++; // uma vez pode ser passageiro: confere na próxima leitura
-      if (ex is ShopeeConta.VerificacaoException)
-      {
-        // Um aviso só: fica marcado nas Conexões, sem tentar de novo, até a pessoa resolver.
-        _config.ShopeeVerificar = true;
-        AtualizarBotaoShopee ();
-        Avisar ("🛡️ A Shopee pediu uma verificação", "Abra Conexões → Marketplaces → Verificar Shopee. Até lá o app não acha compras novas de lá.");
-      }
-      var erro = ex is HttpRequestException ? "Sem resposta da Shopee — tento de novo depois." : ex.Message;
-      foreach (var p in daConta.Where (p => !p.Finalizado && !rastreadas.Contains (p.Chave!)))
-        p.Erro = erro;
-      return;
-    }
-    if (compras is null)
-    {
-      _config.ShopeeConectado = false;
-      _config.ShopeeVerificar = false;
-      _config.Salvar ();
-      AtualizarBotaoShopee ();
-      foreach (var p in daConta.Where (p => !p.Finalizado && !rastreadas.Contains (p.Chave!)))
-        p.Erro = "Login da Shopee expirou — clique em Conectar Shopee.";
-      return;
-    }
-    var agora = DateTime.Now;
-    foreach (var c in compras)
-    {
-      var chave = ShopeeConta.Chave (c.Pedido);
-      var p = daConta.FirstOrDefault (x => x.Chave == chave);
-      if (p is null)
-      {
-        // Já está na lista (colado à mão) ou excluído: não duplica.
-        if (_config.ShopeeIgnorados.Contains (c.Codigo)
-            || _pacotes.Any (x => string.Equals (x.Codigo, c.Codigo, StringComparison.OrdinalIgnoreCase)))
-          continue;
-        // Compra nova: só as do último mês.
-        if (c.DataCompra is { } compra && compra < DateTime.Today.AddDays (-30))
-          continue;
-        p = new Pacote { Codigo = c.Codigo, Chave = chave, Apelido = c.Titulo ?? "", Transportadora = "Shopee" };
-        _pacotes.Add (p);
-      }
-      p.Codigo = c.Codigo;
-      p.Link = "https://shopee.com.br/user/purchase/order/" + c.Pedido;
-      p.DataCompra = c.DataCompra ?? p.DataCompra;
-      if (c.Eventos.Count > 0)
-        p.Eventos = c.Eventos;
-      p.Finalizado = c.Finalizado;
-      p.Erro = null;
-      p.ConsultadoEm = agora;
-    }
-  }
-
   /// <summary>Conta Samsung e, em seguida, o rastreio de cada pedido dela que tem link (inclusive os que acabaram de chegar).</summary>
   private async Task SamsungAsync ()
   {
@@ -2796,10 +2629,6 @@ internal sealed class MainForm : Form
     await Task.WhenAll (_pacotes.Where (p => p.Transportadora == Samsung.Transportadora && p.Chave is not null && !p.Arquivado).ToList ()
         .Select (ConsultarAsync));
   }
-
-  /// <summary>Compra que veio da conta da Shopee (consultada à parte: ver ShopeeAsync).</summary>
-  private static bool DaContaShopee (Pacote p) =>
-      p.Chave?.StartsWith ("shopee:", StringComparison.Ordinal) == true;
 
   /// <summary>Traz os pedidos da Amazon (primeira página de "Seus pedidos") com o rastreio de cada envio.</summary>
   private async Task SincronizarAmazonAsync ()
