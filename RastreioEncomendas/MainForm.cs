@@ -74,6 +74,13 @@ internal sealed class MainForm : Form
   private readonly FlowLayoutPanel _acoesAvisos = new ();
   private readonly Button _botaoLembretes = new ();
   private readonly System.Windows.Forms.Timer _relogioLembretes = new () { Interval = 20 * 1000 };
+
+  // Conta do app: a lista igual no PC e no celular. Sincroniza a cada 2 minutos e uns segundos depois de cada mudança gravada.
+  private readonly Sincronia _conta = Sincronia.Carregar ();
+  private readonly Button _botaoConta = new ();
+  private readonly System.Windows.Forms.Timer _relogioConta = new () { Interval = 2 * 60 * 1000 };
+  private readonly System.Windows.Forms.Timer _contaLogo = new () { Interval = 4 * 1000 };
+  private bool _sincronizando;
   private DateTime _ultimaChecagemLembretes = DateTime.Now;
   private readonly ListaView _avisosLista = new ();
   private readonly List<AvisoSalvo> _avisosSalvos = Avisos.Carregar ();
@@ -748,6 +755,12 @@ internal sealed class MainForm : Form
       _timer.Interval = _config.IntervaloMinutos * 60 * 1000;
       ReiniciarTimer ();
       MostrarUltimaAtualizacao ();
+      // Vale também no celular (pela conta).
+      if (_conta.Conectada && !_sincronizando)
+      {
+        _contaLogo.Stop ();
+        _contaLogo.Start ();
+      }
     };
     opcoes.Controls.Add (rotuloIntervalo);
     opcoes.Controls.Add (_intervalo);
@@ -987,6 +1000,32 @@ internal sealed class MainForm : Form
       botao.Click += async (_, _) => await acao ();
     MostrarConexoes ();
     rodape.Controls.Add (_painelConexoes, 5, 0);
+    _botaoConta.AutoSize = true;
+    _botaoConta.Padding = new Padding (10, 2, 10, 2);
+    _botaoConta.Margin = new Padding (0, 0, 8, 0);
+    _botaoConta.Click += (_, _) =>
+    {
+      using (var f = new SincroniaForm (Icon, _conta, SincronizarContaAsync))
+        f.ShowDialog (this);
+      AtualizarBotaoConta ();
+    };
+    AtualizarBotaoConta ();
+    _relogioConta.Tick += async (_, _) => { if (!_atualizando) await SincronizarContaAsync (); };
+    _relogioConta.Start ();
+    _contaLogo.Tick += async (_, _) =>
+    {
+      _contaLogo.Stop ();
+      if (!_atualizando)
+        await SincronizarContaAsync ();
+    };
+    Armazenamento.Salvou += () =>
+    {
+      if (_sincronizando || !_conta.Conectada)
+        return;
+      _contaLogo.Stop ();
+      _contaLogo.Start ();
+    };
+    rodape.Controls.Add (_botaoConta, 4, 0);
     rodape.Controls.Add (_atualizar, 6, 0);
     raiz.Controls.Add (rodape);
   }
@@ -1902,40 +1941,78 @@ internal sealed class MainForm : Form
     foreach (var p in selecionados)
     {
       _pacotes.Remove (p);
-      if (p.DoMercadoLivre && !_config.MercadoLivreIgnorados.Contains (p.Codigo))
-      {
-        _config.MercadoLivreIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
-      if (DaContaShopee (p) && !_config.ShopeeIgnorados.Contains (p.Chave!))
-      {
-        _config.ShopeeIgnorados.Add (p.Chave!);
-        _config.ShopeeIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
-      if (p.Transportadora == Samsung.Transportadora && p.Pedido is { } pedSamsung && !_config.SamsungIgnorados.Contains (pedSamsung))
-      {
-        _config.SamsungIgnorados.Add (pedSamsung);
-        _config.Salvar ();
-      }
-      if (p.DaUltrafarma && !_config.UltrafarmaIgnorados.Contains (p.Codigo))
-      {
-        _config.UltrafarmaIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
-      if (p.DoAmazon && !_config.AmazonIgnorados.Contains (p.Codigo))
-      {
-        _config.AmazonIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
-      if (p.DoRastreae && !_config.RastreaeIgnorados.Contains (p.Codigo))
-      {
-        _config.RastreaeIgnorados.Add (p.Codigo);
-        _config.Salvar ();
-      }
+      IgnorarDaConta (p);
     }
     Armazenamento.Salvar (_pacotes);
     PreencherLista ();
+  }
+
+  /// <summary>Compra excluída (aqui ou no celular): a leitura da conta da loja não traz de volta.</summary>
+  private void IgnorarDaConta (Pacote p)
+  {
+    var (ignorados, codigos) = p switch
+    {
+      _ when p.DoMercadoLivre => (_config.MercadoLivreIgnorados, new[] { p.Codigo }),
+      _ when DaContaShopee (p) => (_config.ShopeeIgnorados, new[] { p.Chave!, p.Codigo }),
+      _ when p.Transportadora == Samsung.Transportadora && p.Pedido is { } ped => (_config.SamsungIgnorados, new[] { ped }),
+      _ when p.DaUltrafarma => (_config.UltrafarmaIgnorados, new[] { p.Codigo }),
+      _ when p.DoAmazon => (_config.AmazonIgnorados, new[] { p.Codigo }),
+      _ when p.DoRastreae => (_config.RastreaeIgnorados, new[] { p.Codigo }),
+      _ => (null, Array.Empty<string> ())
+    };
+    if (ignorados is null || codigos.All (ignorados.Contains))
+      return;
+    ignorados.AddRange (codigos.Where (c => !ignorados.Contains (c)));
+    _config.Salvar ();
+  }
+
+  /// <summary>Uma rodada com a conta do app (se estiver conectada). Erros ficam no botão "Conta".</summary>
+  private async Task SincronizarContaAsync ()
+  {
+    if (!_conta.Conectada || _sincronizando)
+      return;
+    _sincronizando = true;
+    _botaoConta.Text = "☁  Sincronizando…";
+    try
+    {
+      if (await _conta.SincronizarAsync (_pacotes, IgnorarDaConta, AjustesDaConta, AjusteDaConta) > 0)
+      {
+        Armazenamento.Salvar (_pacotes);
+        PreencherLista ();
+      }
+    }
+    catch (Sincronia.Recusa)
+    {
+      // a mensagem fica na conta (botão e janela da conta)
+    }
+    finally
+    {
+      _sincronizando = false;
+      AtualizarBotaoConta ();
+    }
+  }
+
+  /// <summary>Configurações que valem no PC e no celular.</summary>
+  private Dictionary<string, string> AjustesDaConta () =>
+    new () { ["intervalo"] = _config.IntervaloMinutos.ToString () };
+
+  /// <summary>O outro aparelho mudou uma configuração compartilhada.</summary>
+  private void AjusteDaConta (string nome, string valor)
+  {
+    if (nome != "intervalo" || !int.TryParse (valor, out var minutos))
+      return;
+    // A opção mais próxima das daqui (os dois apps têm as mesmas).
+    var i = Array.IndexOf (Intervalos, Intervalos.MinBy (o => Math.Abs (o.Minutos - minutos)));
+    if (_intervalo.SelectedIndex != i)
+      _intervalo.SelectedIndex = i; // salva e refaz o relógio (SelectedIndexChanged)
+  }
+
+  private void AtualizarBotaoConta ()
+  {
+    _botaoConta.Text = !_conta.Conectada
+        ? (_conta.Erro is null ? "☁  Conta" : "☁  Conta ⚠")
+        : (_conta.Erro is null ? "☁  Sincronizado" : "☁  Sincronizado ⚠");
+    Theme.StyleOutlineButton (_botaoConta);
   }
 
   /// <param name="manual">O usuário pediu (a conta da Shopee é lida com menos espera que nas automáticas).</param>
@@ -1954,6 +2031,8 @@ internal sealed class MainForm : Form
     var antes = _pacotes.ToDictionary (p => p, p => (Chaves: p.Eventos.Select (ChaveEvento).ToHashSet (),
         Ultimo: p.Eventos.Count > 0 ? p.Eventos.Max (e => e.Quando) : DateTime.MinValue));
     _status.Text = "🔄  Atualizando…";
+    // Antes das lojas: o que o celular já leu chega aqui (e vira aviso como qualquer novidade).
+    await SincronizarContaAsync ();
     // Todas as lojas ao mesmo tempo (cada uma espera a resposta do site dela; nenhuma depende da outra).
     var tarefas = new List<Task> ();
     if (_config.CproConectado)

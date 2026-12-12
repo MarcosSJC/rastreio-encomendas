@@ -116,5 +116,9 @@ internal static class Armazenamento
     var tmp = Arquivo + ".tmp";
     File.WriteAllText (tmp, JsonSerializer.Serialize (pacotes, Opcoes));
     File.Move (tmp, Arquivo, true);
+    Salvou?.Invoke ();
   }
+
+  /// <summary>A lista foi gravada (a conta do app manda a mudança uns segundos depois).</summary>
+  internal static event Action? Salvou;
 }

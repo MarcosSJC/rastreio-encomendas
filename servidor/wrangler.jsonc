@@ -1,0 +1,10 @@
+{
+  // Rastreio de Encomendas: contas (usuário e senha) e a lista de compras de cada uma, compartilhada entre o PC e o celular.
+  "name": "rastreio",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "rastreio", "database_id": "0c1b8b25-8d50-4108-a43d-29333e09c7f7" }],
+  // Vai também nos apps (Sincronia.CADASTRO): só quem tem o app cria conta.
+  "vars": { "CADASTRO": "KfKSmdvRNGhUKLz6rGtpYqzN" }
+  // Segredo: CHAVE (assina os acessos e embaralha as senhas; aleatória, gerada uma vez: trocar invalida todas as senhas).
+}

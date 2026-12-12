@@ -18,6 +18,7 @@ App para Windows que acompanha suas encomendas.
 - Atualiza ao abrir e no intervalo escolhido em "Atualizar a cada" (15 min a 12 h; padrão 1 hora).
 - Fica perto do relógio: o X só esconde a janela; botão direito no ícone → Sair fecha de vez.
 - Opções "Iniciar com o Windows" e "Iniciar minimizado" (config em %APPDATA%\RastreioEncomendas\config.json).
+- Mesma lista no PC e no celular: botão "☁ Conta" no rodapé. Entre com a mesma conta (usuário e senha) aqui e no app do Android: compra adicionada, renomeada, arquivada ou excluída de um lado aparece do outro, com o rastreio mais recente. O "Atualizar a cada" também vale nos dois. Sincroniza ao atualizar, a cada 2 minutos e logo depois de cada mudança. Os logins das lojas continuam separados. Servidor: pasta `servidor`.
 - Dados em %APPDATA%\RastreioEncomendas\pacotes.json.
 
 Os logos da Shopee e do Mercado Livre são os ícones oficiais dos sites delas e pertencem a essas empresas.
