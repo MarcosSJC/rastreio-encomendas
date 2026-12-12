@@ -214,7 +214,13 @@ internal sealed class Sincronia
     p.DataCompra = Data (b.DataCompra) ?? p.DataCompra;
     p.Finalizado = b.Finalizado;
     p.AoVivo = b.AoVivo;
-    p.Eventos = b.Eventos.Select (e => new Evento (Data (e.Quando) ?? DateTime.MinValue, e.Descricao, e.SemHora)).ToList ();
+    // Mais os passos que só este PC tem (pela descrição): os dois apps leem a mesma loja um pouco diferente (o status da lista
+    // de compras do ML entra com a hora em que apareceu). Se a leitura do outro apagasse o passo, a próxima daqui o traria de
+    // novo e avisaria de novo.
+    var remotos = b.Eventos.Select (e => new Evento (Data (e.Quando) ?? DateTime.MinValue, e.Descricao, e.SemHora)).ToList ();
+    var nomes = remotos.Select (e => e.Descricao.Trim ()).ToHashSet ();
+    var extras = p.Eventos.Where (e => !nomes.Contains (e.Descricao.Trim ())).DistinctBy (e => e.Descricao.Trim ()).ToList ();
+    p.Eventos = extras.Count == 0 ? remotos : remotos.Concat (extras).OrderByDescending (e => e.Quando).ToList ();
     p.ConsultadoEm = Data (rastreadoEm);
     p.Erro = null;
   }
