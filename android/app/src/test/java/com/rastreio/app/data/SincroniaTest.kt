@@ -107,4 +107,21 @@ class SincroniaTest {
         assertTrue(Sincronia.ajustesRemotos(remotos, mapOf("intervalo" to "30"), mapOf("intervalo" to "60")).isEmpty())
         assertTrue(Sincronia.ajustesRemotos(remotos, mapOf("intervalo" to "120"), mapOf("intervalo" to "120")).isEmpty())
     }
+
+    @Test
+    fun leituraDoOutroNaoApagaOPassoQueSoEsteTem() {
+        // O PC não tem o status da lista de compras que o celular guardou: ao chegar a leitura do PC, ele fica.
+        val daqui = listOf(
+            EventoEntity(pacoteId = 1, posicao = 0, quando = 500, descricao = "Em preparação — Chegará entre 15 e 16 de dezembro"),
+            EventoEntity(pacoteId = 1, posicao = 1, quando = 100, descricao = "Em preparação — O vendedor está preparando seu pacote"),
+        )
+        val r = Sincronia.aplicar(
+            listOf(Compra("Correios|A", rastreio = Bloco("Correios", "A", eventos = listOf(EventoBloco(100, "Em preparação — O vendedor está preparando seu pacote"))), rastreadoEm = 900)),
+            listOf(p(1, "A", consultado = 400)), emptyMap(), mapOf("Correios|A" to ("" to false)), setOf("Correios|A"),
+            mapOf(1L to daqui),
+        )
+        val g = r.acoes.single() as Sincronia.Acao.Gravar
+        assertEquals(listOf(500L, 100L), g.eventos!!.map { it.quando })
+        assertEquals("Em preparação — Chegará entre 15 e 16 de dezembro", g.p.ultimoEvento)
+    }
 }

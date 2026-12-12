@@ -119,7 +119,10 @@ class Sincronia(
             gravar(e.copy(erro = r.message, acesso = if (r.acesso) "" else e.acesso))
             throw r
         }
-        val rodada = aplicar(resposta.compras, dao.todos(), e.marcas, envio.fotos, envio.existiam)
+        val atuais = dao.todos()
+        val comLeitura = resposta.compras.filter { it.rastreio != null }.map { it.chave }.toSet()
+        val eventosDaqui = atuais.filter { chaveDe(it) in comLeitura }.associate { it.id to dao.eventos(it.id) }
+        val rodada = aplicar(resposta.compras, atuais, e.marcas, envio.fotos, envio.existiam, eventosDaqui)
         val excluidas = mutableListOf<PacoteEntity>()
         for (a in rodada.acoes) {
             when (a) {
@@ -302,7 +305,25 @@ class Sincronia(
         }
 
         /** Põe na compra a leitura feita no outro aparelho; devolve a compra e o histórico. */
-        fun comBloco(p: PacoteEntity, b: Bloco, rastreadoEm: Long): Pair<PacoteEntity, List<EventoEntity>> {
+        /**
+         * O histórico que veio do outro aparelho, mais os passos que só este tem (pela descrição). Os dois leem a mesma
+         * loja um pouco diferente: o status da lista de compras do ML ("Em preparação — Chegará …") entra com a hora em
+         * que apareceu aqui. Se a leitura do outro apagasse esse passo, a próxima daqui o traria de novo e avisaria de novo.
+         */
+        fun juntarEventos(remotos: List<EventoBloco>, daqui: List<EventoEntity>): List<EventoBloco> {
+            val nomes = remotos.map { it.descricao.trim() }.toSet()
+            val extras = daqui.filter { it.descricao.trim() !in nomes }.distinctBy { it.descricao.trim() }
+                .map { EventoBloco(it.quando, it.descricao, it.semHora) }
+            return if (extras.isEmpty()) remotos else (remotos + extras).sortedByDescending { it.quando }
+        }
+
+        fun comBloco(
+            p: PacoteEntity,
+            bloco: Bloco,
+            rastreadoEm: Long,
+            daqui: List<EventoEntity> = emptyList(),
+        ): Pair<PacoteEntity, List<EventoEntity>> {
+            val b = bloco.copy(eventos = juntarEventos(bloco.eventos, daqui))
             val ev = b.eventos.mapIndexed { i, e -> EventoEntity(pacoteId = p.id, posicao = i, quando = e.quando, descricao = e.descricao, semHora = e.semHora) }
             return p.copy(
                 codigo = b.codigo,
@@ -334,6 +355,8 @@ class Sincronia(
             marcas: Map<String, Marca>,
             fotos: Map<String, Pair<String, Boolean>>,
             existiam: Set<String>,
+            /** Histórico de cada compra daqui (id → eventos), para não perder os passos que só este aparelho tem. */
+            eventosDaqui: Map<Long, List<EventoEntity>> = emptyMap(),
         ): Rodada {
             val novas = marcas.toMutableMap()
             val acoes = mutableListOf<Acao>()
@@ -371,7 +394,7 @@ class Sincronia(
                 if (!mexeuAgora) n = n.copy(apelido = c.apelido, arquivado = c.arquivado)
                 var ev: List<EventoEntity>? = null
                 if (c.rastreio != null && c.rastreadoEm > rastreadoEm(p)) {
-                    val (comLeitura, eventos) = comBloco(n, c.rastreio, c.rastreadoEm)
+                    val (comLeitura, eventos) = comBloco(n, c.rastreio, c.rastreadoEm, eventosDaqui[p.id].orEmpty())
                     n = comLeitura
                     ev = eventos
                 }
