@@ -17,8 +17,8 @@ class AtualizacaoAlarmeTest {
         assertEquals(agora + 60_000L, AtualizacaoAlarme.quando(c, agora))
     }
 
-    @Test fun nuncaMenosDe15Minutos() {
+    @Test fun nuncaMenosDe10Minutos() {
         val c = Config(atualizadoEm = agora, intervaloMinutos = 5)
-        assertEquals(agora + 15 * 60_000L, AtualizacaoAlarme.quando(c, agora))
+        assertEquals(agora + 10 * 60_000L, AtualizacaoAlarme.quando(c, agora))
     }
 }

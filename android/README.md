@@ -22,6 +22,10 @@ Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03
   não lido ficam destacadas em amarelo. Opção **"Somente entregas"**. Mais de 5 novidades viram um aviso só.
 - **Telegram**: os avisos chegam também por um bot criado por você no @BotFather (mesmo passo a passo do PC).
 - Tema claro/escuro (e, se quiser, as cores do papel de parede).
+- **Mesma lista no PC e no celular**: Configurações → "☁ Mesma lista no PC e no celular". Entre com a mesma conta
+  (usuário e senha) aqui e no app do Windows: compra adicionada, renomeada, arquivada ou excluída de um lado aparece do
+  outro, com o rastreio mais recente; o "Atualizar a cada" também vale nos dois. Sincroniza a cada atualização, ao abrir o app (e a cada 2 min com ele na tela) e logo
+  depois de cada mudança. Os logins das lojas continuam separados. Servidor: pasta `servidor` do app do Windows.
 
 ## Contas conectadas (botão Conectar lojas)
 

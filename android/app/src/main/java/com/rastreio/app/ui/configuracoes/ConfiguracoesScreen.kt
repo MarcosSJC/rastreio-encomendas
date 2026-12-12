@@ -60,6 +60,7 @@ import com.rastreio.app.data.Config
 import com.rastreio.app.data.ConfiguracoesRepository
 import com.rastreio.app.data.Tema
 import com.rastreio.app.data.Cofre
+import com.rastreio.app.data.Sincronia
 import com.rastreio.app.data.fontes.Email
 import com.rastreio.app.data.fontes.Telegram
 import com.rastreio.app.ui.theme.LocalCoresExtras
@@ -100,6 +101,8 @@ fun ConfiguracoesScreen(aoVoltar: () -> Unit) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Secao("☁  Mesma lista no PC e no celular") { ContaConfig() }
+
             Secao("Atualização") {
                 Text("Atualizar a cada", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,6 +151,95 @@ fun ConfiguracoesScreen(aoVoltar: () -> Unit) {
             )
         }
     }
+}
+
+/** Conta do app (usuário e senha), como a janela "Conta do Rastreio" do PC. */
+@Composable
+private fun ContaConfig() {
+    val container = appContainer()
+    val conta = container.conta
+    val e by conta.estado.collectAsState()
+    val escopo = rememberCoroutineScope()
+    var usuario by rememberSaveable { mutableStateOf(e.usuario) }
+    var senha by remember { mutableStateOf("") }
+    var mensagem by remember { mutableStateOf<String?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+
+    fun entrar(criar: Boolean) = escopo.launch {
+        if (usuario.isBlank() || senha.isEmpty()) {
+            mensagem = "Preencha usuário e senha."
+            return@launch
+        }
+        ocupado = true
+        mensagem = if (criar) "Criando a conta…" else "Entrando…"
+        try {
+            conta.entrar(usuario.trim(), senha, criar)
+            senha = ""
+            mensagem = "🔄  Juntando a lista deste celular com a da conta…"
+            container.pacotes.sincronizarConta()
+            mensagem = null
+        } catch (x: Sincronia.Recusa) {
+            mensagem = "⚠ " + x.message
+        } finally {
+            ocupado = false
+        }
+    }
+
+    Text(
+        "Entre com a mesma conta aqui e no app do PC: compra adicionada, renomeada, arquivada ou excluída de um lado " +
+            "aparece do outro, com o rastreio mais recente. Os logins das lojas continuam separados em cada aparelho.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (!e.conectada) {
+        Text("Ainda não tem conta? Escolha um usuário e uma senha e toque em Criar conta.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = usuario,
+            onValueChange = { usuario = it },
+            label = { Text("Usuário") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = senha,
+            onValueChange = { senha = it },
+            label = { Text("Senha (6 caracteres ou mais)") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(enabled = !ocupado, onClick = { entrar(false) }) { Text("Entrar") }
+            OutlinedButton(enabled = !ocupado, onClick = { entrar(true) }) { Text("Criar conta") }
+            if (ocupado) CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(enabled = !ocupado, onClick = {
+                escopo.launch {
+                    ocupado = true
+                    mensagem = "🔄  Sincronizando…"
+                    container.pacotes.sincronizarConta()
+                    mensagem = null
+                    ocupado = false
+                }
+            }) { Text("Sincronizar agora") }
+            OutlinedButton(enabled = !ocupado, onClick = { conta.sair(); mensagem = null }) { Text("Sair da conta") }
+            if (ocupado) CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
+        }
+    }
+    val erro = e.erro
+    Text(
+        mensagem ?: when {
+            !e.conectada -> erro ?: "Desconectado: a lista fica só neste celular."
+            else -> "✔ Conectado como ${e.usuario}." +
+                (e.ultimaEm?.let { " Última sincronização: ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(it))}." } ?: "") +
+                (erro?.let { "\n⚠ $it" } ?: "")
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (mensagem == null && erro != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Mesmo passo a passo da janela "Avisos pelo Telegram" do PC. */

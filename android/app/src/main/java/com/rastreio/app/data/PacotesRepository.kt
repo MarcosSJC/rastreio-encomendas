@@ -15,6 +15,9 @@ import com.rastreio.app.modelo.entregue
 import com.rastreio.app.modelo.inclui
 import com.rastreio.app.modelo.nome
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
@@ -30,8 +33,32 @@ class PacotesRepository(
     private val avisos: AvisosRepository,
     private val config: ConfiguracoesRepository,
     private val lojas: SincronizacaoLojas,
+    private val conta: Sincronia,
+    private val escopo: CoroutineScope,
 ) {
     private val trava = Mutex()
+    private var logo: Job? = null
+
+    /** Uma rodada com a conta do app (se estiver conectada). O erro fica na conta (tela de Configurações). */
+    suspend fun sincronizarConta(): Int = trava.withLock { sincronizarSemTrava() }
+
+    private suspend fun sincronizarSemTrava(): Int = try {
+        conta.sincronizar()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        0
+    }
+
+    /** Mudou algo na lista: a conta recebe em uns segundos (várias mudanças seguidas vão juntas). */
+    fun sincronizarLogo() {
+        if (!conta.estado.value.conectada) return
+        logo?.cancel()
+        logo = escopo.launch {
+            delay(3_000)
+            sincronizarConta()
+        }
+    }
 
     fun observarTodos(): Flow<List<PacoteEntity>> = dao.observarTodos()
     fun observar(id: Long): Flow<PacoteEntity?> = dao.observar(id)
@@ -84,6 +111,7 @@ class PacotesRepository(
         }
         val id = dao.inserir(novo)
         trava.withLock { consultar(novo.copy(id = id)) }
+        sincronizarLogo()
         return id
     }
 
@@ -111,6 +139,7 @@ class PacotesRepository(
                 consultar(p)
             }
         }
+        sincronizarLogo()
     }
 
     /**
@@ -124,12 +153,15 @@ class PacotesRepository(
         trava.withLock {
             val c = config.atual()
             if (!manual && System.currentTimeMillis() - c.atualizadoEm in 0 until RECENTE) return 0
-            // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso
-            // (compras recém-importadas ou consultadas pela primeira vez não).
-            val antes = dao.todos().filter { it.consultadoEm != null }.associate { p ->
+            // Antes das lojas: o que o PC já leu chega aqui (e vira aviso como qualquer novidade).
+            val antesDaConta = dao.todos().filter { it.consultadoEm != null }.associate { p ->
                 val ev = dao.eventos(p.id)
                 p.id to (ev.map(::chaveEvento).toSet() to (ev.maxOfOrNull { it.quando } ?: Long.MIN_VALUE))
             }
+            sincronizarSemTrava()
+            // Foto do histórico antes de atualizar: o que aparecer de novo vira aviso
+            // (compras recém-importadas ou consultadas pela primeira vez não).
+            val antes = antesDaConta
 
             // Tudo ao mesmo tempo (como o PC): as lojas e a consulta de cada código avulso. Nada depende de outra
             // parte, então a atualização leva o tempo da mais lenta, não a soma.
@@ -151,6 +183,7 @@ class PacotesRepository(
                 }
             }
             config.atualizadoAgora()
+            sincronizarSemTrava()
 
             for (p in dao.todos()) {
                 val (chaves, ultimo) = antes[p.id] ?: continue
@@ -180,15 +213,20 @@ class PacotesRepository(
     suspend fun renomear(id: Long, apelido: String) {
         val p = dao.get(id) ?: return
         dao.atualizar(p.copy(apelido = apelido.trim()))
+        sincronizarLogo()
     }
 
-    suspend fun arquivar(ids: List<Long>, arquivar: Boolean) = dao.arquivar(ids, arquivar)
+    suspend fun arquivar(ids: List<Long>, arquivar: Boolean) {
+        dao.arquivar(ids, arquivar)
+        sincronizarLogo()
+    }
 
     /** Exclui; compras das contas das lojas não voltam na próxima leitura (como os …Ignorados do PC). */
     suspend fun excluir(ids: List<Long>) {
         val todos = dao.todos().filter { it.id in ids }
         config.ignorar(todos.filter { lojas.daConta(it) || it.pedido != null }.flatMap { listOfNotNull(it.codigo, it.chave, it.pedido) })
         dao.excluir(ids)
+        sincronizarLogo()
     }
 
     /** Consulta a loja/transportadora e salva (o ConsultarAsync do PC). Devolve o pacote salvo. */

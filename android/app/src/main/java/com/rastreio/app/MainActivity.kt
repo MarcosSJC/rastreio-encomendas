@@ -15,7 +15,12 @@ import com.rastreio.app.ui.comum.CodigoLido
 import com.rastreio.app.ui.theme.RastreioTheme
 import com.rastreio.app.ui.theme.temaEscuro
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.receiveAsFlow
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +31,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (savedInstanceState == null) tratar(intent)
 
-        val config = (application as RastreioApp).container.config.config
+        val container = (application as RastreioApp).container
+        val config = container.config.config
+        // Com o app na tela, a conta (lista igual no PC) é conferida ao abrir e a cada 2 minutos.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    container.pacotes.sincronizarConta()
+                    delay(2 * 60_000)
+                }
+            }
+        }
         val fluxo = destinos.receiveAsFlow()
         setContent {
             val c by config.collectAsStateWithLifecycle(initialValue = Config())

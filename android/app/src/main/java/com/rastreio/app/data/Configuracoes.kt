@@ -90,7 +90,9 @@ data class Config(
 
     companion object {
         val INTERVALOS = listOf(
-            15 to "15 minutos", 30 to "30 minutos", 60 to "1 hora", 120 to "2 horas",
+            // As mesmas do PC (o intervalo vai de um para o outro pela conta).
+            10 to "10 minutos", 20 to "20 minutos", 30 to "30 minutos", 40 to "40 minutos", 50 to "50 minutos",
+            60 to "1 hora", 120 to "2 horas",
             180 to "3 horas", 360 to "6 horas", 720 to "12 horas",
         )
 
@@ -140,7 +142,8 @@ class ConfiguracoesRepository(context: Context) {
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { p ->
             Config(
-                intervaloMinutos = p[K.INTERVALO] ?: 60,
+                // Opção que não existe mais (ex.: 15 minutos): fica a mais próxima.
+                intervaloMinutos = p[K.INTERVALO]?.let { m -> Config.INTERVALOS.minBy { kotlin.math.abs(it.first - m) }.first } ?: 60,
                 // Antes era só "Somente entregas" (sim/não).
                 avisos = NivelAvisos.entries.firstOrNull { it.name == p[K.NIVEL] }
                     ?: if (p[K.SO_ENTREGAS] == true) NivelAvisos.ENTREGAS else NivelAvisos.TODAS,

@@ -29,7 +29,10 @@ class RastreioApp : Application() {
         // (Re)agenda a atualização em segundo plano sempre que o intervalo mudar.
         escopo.launch {
             container.config.config.map { it.intervaloMinutos }.distinctUntilChanged()
-                .collect { AtualizacaoWorker.agendar(this@RastreioApp, it) }
+                .collect {
+                    AtualizacaoWorker.agendar(this@RastreioApp, it)
+                    container.pacotes.sincronizarLogo() // vale também no PC (pela conta)
+                }
         }
         // Alarme da próxima atualização (o periódico do WorkManager atrasa com o celular parado em Doze).
         escopo.launch {

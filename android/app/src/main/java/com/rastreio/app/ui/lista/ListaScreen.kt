@@ -138,7 +138,7 @@ fun ListaScreen(
     LaunchedEffect(ciclo) {
         ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val c = vm.estado.first { it.carregado }.config
-            if (System.currentTimeMillis() - c.atualizadoEm >= c.intervaloMinutos.coerceAtLeast(15) * 60_000L) vm.atualizar(manual = false)
+            if (System.currentTimeMillis() - c.atualizadoEm >= c.intervaloMinutos.coerceAtLeast(10) * 60_000L) vm.atualizar(manual = false)
         }
     }
 

@@ -18,7 +18,7 @@ object AtualizacaoAlarme {
 
     /** Próximo horário: o intervalo contado da última atualização (nunca antes de 1 minuto a partir de agora). */
     fun quando(c: Config, agora: Long): Long =
-        maxOf(c.atualizadoEm + c.intervaloMinutos.coerceAtLeast(15) * 60_000L, agora + 60_000L)
+        maxOf(c.atualizadoEm + c.intervaloMinutos.coerceAtLeast(10) * 60_000L, agora + 60_000L)
 
     fun agendar(context: Context, c: Config) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return

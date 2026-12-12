@@ -6,6 +6,7 @@ import com.rastreio.app.data.ConfiguracoesRepository
 import com.rastreio.app.data.PacotesRepository
 import com.rastreio.app.data.PortariaRepository
 import com.rastreio.app.data.SincronizacaoLojas
+import com.rastreio.app.data.Sincronia
 import com.rastreio.app.data.local.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 
@@ -16,5 +17,6 @@ class AppContainer(context: Context, escopo: CoroutineScope) {
     val avisos = AvisosRepository(context, banco.avisos(), config, escopo)
     val portaria = PortariaRepository(context)
     private val lojas = SincronizacaoLojas(context.applicationContext, banco.pacotes(), config, avisos, portaria)
-    val pacotes = PacotesRepository(banco.pacotes(), avisos, config, lojas)
+    val conta = Sincronia(context.applicationContext, banco.pacotes(), config, lojas::daConta)
+    val pacotes = PacotesRepository(banco.pacotes(), avisos, config, lojas, conta, escopo)
 }
