@@ -70,6 +70,9 @@ internal sealed class Configuracoes
   /// <summary>Avisar só quando uma compra é entregue (e quando chega algo na portaria), não a cada atualização.</summary>
   public bool AvisarSoEntregas { get; set; }
 
+  /// <summary>Chave do PacoteVício (Correios), protegida pelo Windows.</summary>
+  public string PacoteVicioChaveProtegida { get; set; } = "";
+
   /// <summary>Mandar os avisos também pelo Telegram (bot criado pela própria pessoa).</summary>
   public bool TelegramAtivo { get; set; }
 

@@ -41,6 +41,12 @@ internal sealed class MainForm : Form
   private readonly NotifyIcon _bandeja = new ();
   private readonly Button _conectarMl = new ();
   private readonly Button _conectarRastreae = new ();
+  private readonly Button _conectarCorreios = new ();
+  private readonly LinkLabel _creditoCorreios = new ()
+  {
+    Text = "Rastreio dos Correios por PacoteVício ↗", Dock = DockStyle.Bottom, AutoSize = false, Height = 32,
+    TextAlign = ContentAlignment.MiddleRight, BackColor = Color.White, LinkColor = Theme.Primary, Visible = false
+  };
   private readonly Button _conectarAmazon = new ();
   private readonly Button _conectarShopee = new ();
   private readonly Button _conectarUltrafarma = new ();
@@ -533,6 +539,10 @@ internal sealed class MainForm : Form
     _lista.ClientSizeChanged += (_, _) => AjustarColunas ();
     _lista.DivisoriaDuploClique += c => CaberTexto (_lista, c);
     _historico.DivisoriaDuploClique += c => CaberTexto (_historico, c);
+    // Crédito exigido pelo plano grátis do PacoteVício: link abaixo do rastreamento dos Correios.
+    _creditoCorreios.LinkClicked += (_, _) =>
+        System.Diagnostics.Process.Start (new System.Diagnostics.ProcessStartInfo (Correios.PaginaCredito) { UseShellExecute = true });
+    _historico.Controls.Add (_creditoCorreios);
     _lista.ColumnWidthChanged += (_, _) => ColunaArrastada (_lista);
     _historico.ColumnWidthChanged += (_, _) => ColunaArrastada (_historico);
     // Arrastar o título para os lados troca a ordem das colunas.
@@ -875,6 +885,28 @@ internal sealed class MainForm : Form
     _conectarRastreae.Padding = new Padding (10, 2, 10, 2);
     _conectarRastreae.Margin = new Padding (0, 0, 8, 0);
     AtualizarBotaoRastreae ();
+    _conectarCorreios.AutoSize = true;
+    _conectarCorreios.Padding = new Padding (10, 2, 10, 2);
+    _conectarCorreios.Margin = new Padding (0, 0, 8, 0);
+    Correios.ChaveProtegida = _config.PacoteVicioChaveProtegida;
+    AtualizarBotaoCorreios ();
+    _acaoConectar[_conectarCorreios] = async () =>
+    {
+      bool conectou;
+      using (var f = new CorreiosForm (Icon, _config))
+      {
+        f.ShowDialog (this);
+        conectou = f.Conectou;
+      }
+      AtualizarBotaoCorreios ();
+      if (conectou)
+      {
+        // Chave nova: consulta já, sem esperar o intervalo.
+        foreach (var p in _pacotes.Where (p => p.Transportadora == Correios.Transportadora))
+          p.ConsultadoEm = null;
+        await AtualizarTudoAsync ();
+      }
+    };
     _acaoConectar[_conectarRastreae] = async () =>
     {
       bool conectou;
@@ -1087,7 +1119,7 @@ internal sealed class MainForm : Form
   {
     "Marketplaces" => new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung },
     "Farmácias" => new[] { _conectarUltrafarma },
-    _ => new[] { _conectarRastreae }
+    _ => new[] { _conectarRastreae, _conectarCorreios }
   };
 
   /// <summary>
@@ -1136,7 +1168,7 @@ internal sealed class MainForm : Form
 
   private void AtualizarBotaoConexoes ()
   {
-    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung, _conectarUltrafarma, _conectarRastreae }
+    var ligados = new[] { _conectarShopee, _conectarAmazon, _conectarMl, _conectarSamsung, _conectarUltrafarma, _conectarRastreae, _conectarCorreios }
         .Count (b => b.Text.StartsWith ("✔"));
     _conexoes.Text = _conexoesAbertas ? "◂  Voltar" : (ligados == 0 ? "🔗  Conectar lojas  ▸" : $"🔗  Conexões ({ligados} conectadas)  ▸");
     // Conexões e as lojas em verde-água; os grupos no roxo; "Voltar" só contornado de verde (fundo branco),
@@ -1180,6 +1212,21 @@ internal sealed class MainForm : Form
     {
       _conectarUltrafarma.Text = "Conectar Ultrafarma";
       Theme.StyleOutlineButton (_conectarUltrafarma);
+    }
+    AtualizarBotaoConexoes ();
+  }
+
+  private void AtualizarBotaoCorreios ()
+  {
+    if (_config.PacoteVicioChaveProtegida.Length > 0)
+    {
+      _conectarCorreios.Text = "✔ Correios conectado";
+      Theme.StyleAccentButton (_conectarCorreios);
+    }
+    else
+    {
+      _conectarCorreios.Text = "Conectar Correios";
+      Theme.StyleOutlineButton (_conectarCorreios);
     }
     AtualizarBotaoConexoes ();
   }
@@ -1812,6 +1859,7 @@ internal sealed class MainForm : Form
     _raiz?.SuspendLayout ();
     _historico.BeginUpdate ();
     _historico.Items.Clear ();
+    _creditoCorreios.Visible = _lista.SelectedItems.Count > 0 && _lista.SelectedItems[0].Tag is Pacote { Transportadora: Correios.Transportadora };
     if (_lista.SelectedItems.Count > 0 && _lista.SelectedItems[0].Tag is Pacote p)
     {
       _tituloHistorico.Text = $"Histórico — {(string.IsNullOrWhiteSpace (p.Apelido) ? p.Codigo : p.Apelido)} ({p.Transportadora})";
@@ -3237,15 +3285,21 @@ internal sealed class MainForm : Form
       }
       else if (p.Transportadora == Correios.Transportadora)
       {
-        var eventos = await Correios.ConsultarAsync (p.Codigo);
+        // Consultas contadas: entregue não consulta mais, e cada código no máximo de hora em hora.
+        if (p.Finalizado)
+          return;
+        Correios.Chave (); // sem chave, o erro da linha diz onde conectar
+        if (p.ConsultadoEm is { } ultima && DateTime.Now - ultima < Correios.Intervalo)
+          return;
+        p.ConsultadoEm = DateTime.Now;
+        var (eventos, entregue) = await Correios.ConsultarAsync (p.Codigo);
         if (eventos.Count == 0)
         {
           p.Erro = "Ainda sem informação nos Correios.";
-          p.ConsultadoEm = DateTime.Now;
           return;
         }
         p.Eventos = eventos;
-        p.Finalizado = Correios.Entregue (eventos[0].Descricao);
+        p.Finalizado = entregue;
       }
       else if (p.Transportadora == AzulCargo.Transportadora)
       {
@@ -3269,7 +3323,9 @@ internal sealed class MainForm : Form
     }
     catch (HttpRequestException)
     {
-      p.Erro = $"Sem conexão com a {p.Transportadora} — tento de novo depois.";
+      p.Erro = p.Transportadora == Correios.Transportadora
+          ? "Sem resposta do PacoteVício — tento de novo depois."
+          : $"Sem conexão com a {p.Transportadora} — tento de novo depois.";
     }
     catch (TaskCanceledException)
     {
