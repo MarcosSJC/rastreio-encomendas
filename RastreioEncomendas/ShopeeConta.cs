@@ -171,8 +171,8 @@ internal static class ShopeeConta
                   titulo ??= Caminho (i, "name")?.GetString ();
 
       var info = Caminho (data, "pc_processing_info");
-      var entregue = Data (info is { } a ? Caminho (a, "delivery_time") : null) is not null
-                     || Data (info is { } b ? Caminho (b, "complete_time") : null) is not null
+      var entregue = JaFoi (Data (info is { } a ? Caminho (a, "delivery_time") : null), eventos)
+                     || JaFoi (Data (info is { } b ? Caminho (b, "complete_time") : null), eventos)
                      || (eventos.Count > 0 && System.Text.RegularExpressions.Regex.IsMatch (eventos[0].Descricao,
                          @"(?<!não )\bentregue\b|cancelad|devolvid", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
       return new CompraShopee (pedido, codigo, titulo,
@@ -180,6 +180,13 @@ internal static class ShopeeConta
     }
     return null;
   }
+
+  /// <summary>
+  ///     A hora de entrega/conclusão do pedido vale só se já passou e nada andou depois dela: em 14/12/2026 um pedido
+  ///     "em separação no centro logístico" veio com ela preenchida e o app o deu como entregue.
+  /// </summary>
+  internal static bool JaFoi (DateTime? hora, List<Evento> eventos) =>
+      hora is { } h && h <= DateTime.Now && (eventos.Count == 0 || eventos[0].Quando <= h.AddHours (1));
 
   private static DateTime? Data (JsonElement? e) =>
       e is { ValueKind: JsonValueKind.Number } n && n.TryGetInt64 (out var s) && s > 1_000_000_000
