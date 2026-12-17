@@ -14,24 +14,30 @@ class FontesTest {
     private fun json(s: String) = Json.parseToJsonElement(s)
 
     @Test
-    fun correiosMontaTextoComoNoPc() {
-        val eventos = Correios.interpretar(
-            json(
-                """[
-                  {"createdAt":"2026-12-02T13:00:00.000Z","title":"Objeto postado","description":"Objeto postado","location":{"city":"Curitiba","state":"PR"}},
-                  {"createdAt":"2026-12-04T18:30:00.000Z","title":"Objeto em transferência","description":"de Unidade de Tratamento em CURITIBA - PR para Unidade de Distribuição em SAO JOSE DOS CAMPOS - SP","location":null},
-                  {"createdAt":null,"title":"sem data"}
-                ]""",
-            ) as JsonArray,
+    fun correiosPeloPacoteVicio() {
+        val r = Correios.interpretar(
+            Http.json.parseToJsonElement(
+                """{"status":"in_transit","delivered_at":null,"events":[
+                  {"timestamp":"2026-12-02T13:00:00Z","description":"Objeto postado","location":{"city":"Curitiba","state":"PR"}},
+                  {"timestamp":"2026-12-04T18:30:00Z","description":"Objeto em transferência - de Curitiba PR para São José dos Campos SP","location":null},
+                  {"timestamp":"2026-12-04T18:31:00Z","description":"Rastreio fornecido por PacoteVicio.dev"},
+                  {"timestamp":null,"description":"sem data"}
+                ]}""",
+            ),
         )
-        assertEquals(2, eventos.size)
-        assertTrue(eventos[0].descricao.startsWith("Objeto em transferência — de Unidade"))
-        assertEquals("Objeto postado - Curitiba PR", eventos[1].descricao)
-        assertEquals(OffsetDateTime.parse("2026-12-04T18:30:00Z").toInstant().toEpochMilli(), eventos[0].quando)
+        assertEquals(3, r.eventos.size)
+        assertEquals("Rastreio fornecido por PacoteVicio.dev", r.eventos[0].descricao)
+        assertTrue(r.eventos[1].descricao.startsWith("Objeto em transferência"))
+        assertEquals("Objeto postado - Curitiba PR", r.eventos[2].descricao)
+        assertEquals(OffsetDateTime.parse("2026-12-04T18:30:00Z").toInstant().toEpochMilli(), r.eventos[1].quando)
+        assertFalse(r.entregue)
+        assertTrue(Correios.interpretar(Http.json.parseToJsonElement("""{"status":"delivered","events":[]}""")).entregue)
+        assertTrue(Correios.interpretar(Http.json.parseToJsonElement("""{"delivered_at":"2026-12-05T10:00:00Z"}""")).entregue)
+        assertEquals("quota_exceeded", Correios.codigoDoErro("""{"error":{"code":"quota_exceeded","message":"x"}}"""))
+        assertEquals("Acabaram as consultas do mês no PacoteVício.", Correios.mensagem("quota_exceeded"))
+        assertNull(Correios.mensagem("erro_qualquer"))
         assertTrue(Correios.ehCodigo("AB123456789BR"))
         assertFalse(Correios.ehCodigo("BR123456789012A"))
-        assertTrue(Correios.entregue("Objeto entregue ao destinatário"))
-        assertFalse(Correios.entregue("Objeto saiu para entrega"))
     }
 
     @Test

@@ -43,6 +43,15 @@ import com.rastreio.app.ui.comum.Selo
 import com.rastreio.app.ui.comum.appContainer
 import com.rastreio.app.ui.comum.coresDaBarra
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.rastreio.app.data.Cofre
+import com.rastreio.app.data.fontes.ConsultaException
+import com.rastreio.app.data.fontes.Correios
+import com.rastreio.app.work.AtualizacaoWorker
 
 /** Os botões "Conectar" do PC, agrupados como lá (Marketplaces, Farmácias, Transportadoras, Condomínio). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +63,8 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
     var desconectando by remember { mutableStateOf<Loja?>(null) }
     var restaurando by remember { mutableStateOf(false) }
     var restaurado by remember { mutableStateOf(false) }
+    var correios by remember { mutableStateOf(false) }
+    var desconectandoCorreios by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -94,6 +105,10 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
                             if (i > 0) HorizontalDivider()
                             LinhaLoja(loja, c.conectada(loja), loja.name in c.verificar, { aoConectar(loja) }, { desconectando = loja })
                         }
+                        if (grupo == "Transportadoras") {
+                            HorizontalDivider()
+                            LinhaCorreios(c.pacoteVicioChave.isNotEmpty(), { correios = true }, { desconectandoCorreios = true })
+                        }
                     }
                 }
             }
@@ -131,6 +146,23 @@ fun ConexoesScreen(aoVoltar: () -> Unit, aoConectar: (Loja) -> Unit) {
                 }) { Text("Trazer de volta") }
             },
             dismissButton = { TextButton(onClick = { restaurando = false }) { Text("Cancelar") } },
+        )
+    }
+
+    if (correios) CorreiosDialogo(aoFechar = { correios = false })
+
+    if (desconectandoCorreios) {
+        AlertDialog(
+            onDismissRequest = { desconectandoCorreios = false },
+            title = { Text("Desconectar Correios?") },
+            text = { Text("O app esquece a chave do PacoteVício e para de consultar os códigos dos Correios.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    escopo.launch { repo.pacoteVicio("") }
+                    desconectandoCorreios = false
+                }) { Text("Desconectar") }
+            },
+            dismissButton = { TextButton(onClick = { desconectandoCorreios = false }) { Text("Cancelar") } },
         )
     }
 
@@ -193,4 +225,87 @@ private fun LinhaLoja(loja: Loja, conectada: Boolean, verificar: Boolean, aoCone
             Button(onClick = aoConectar) { Text("Conectar") }
         }
     }
+}
+
+@Composable
+private fun LinhaCorreios(conectado: Boolean, aoConectar: () -> Unit, aoDesconectar: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Selo("Correios")
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Correios", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (conectado) "✔ Conectado (PacoteVício)" else "Não conectado",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (conectado) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (conectado) {
+            OutlinedButton(onClick = aoDesconectar) { Text("Desconectar") }
+        } else {
+            Button(onClick = aoConectar) { Text("Conectar") }
+        }
+    }
+}
+
+/** Como o CorreiosForm do PC: a pessoa cria a conta no PacoteVício e cola a chave dela aqui. */
+@Composable
+private fun CorreiosDialogo(aoFechar: () -> Unit) {
+    val container = appContainer()
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val escopo = rememberCoroutineScope()
+    var chave by remember { mutableStateOf("") }
+    var conferindo by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!conferindo) aoFechar() },
+        title = { Text("Conectar Correios") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Os Correios são consultados pelo PacoteVício, com uma chave da sua conta (grátis: 1.000 consultas " +
+                        "por mês; o app consulta cada código no máximo de hora em hora). Crie a conta, confirme o telefone, " +
+                        "gere uma chave e cole aqui. Se já colou no PC, use a mesma.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = { uri.openUri(Correios.PAGINA_CADASTRO) }) { Text("Abrir painel.pacotevicio.dev ↗") }
+                OutlinedTextField(
+                    value = chave,
+                    onValueChange = { chave = it; erro = null },
+                    label = { Text("Chave (API key)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = !conferindo,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                erro?.let { Text("⚠ $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = chave.isNotBlank() && !conferindo,
+                onClick = {
+                    conferindo = true
+                    escopo.launch {
+                        try {
+                            Correios.conferirChave(chave.trim())
+                            container.config.pacoteVicio(Cofre.proteger(chave.trim()))
+                            AtualizacaoWorker.rodarAgora(context) // consulta os códigos já
+                            aoFechar()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: ConsultaException) {
+                            erro = e.message
+                        } catch (_: Exception) {
+                            erro = "Sem resposta do PacoteVício. Tente de novo."
+                        } finally {
+                            conferindo = false
+                        }
+                    }
+                },
+            ) { Text(if (conferindo) "Conferindo…" else "Conectar") }
+        },
+        dismissButton = { TextButton(onClick = aoFechar, enabled = !conferindo) { Text("Cancelar") } },
+    )
 }

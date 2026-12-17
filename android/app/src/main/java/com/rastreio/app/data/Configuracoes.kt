@@ -57,6 +57,8 @@ data class Config(
     val emailConta: String = "",
     val emailPara: String = "",
     val emailSenhaProtegida: String = "",
+    /** Chave do PacoteVício (Correios), protegida pelo [Cofre]. */
+    val pacoteVicioChave: String = "",
     val tema: Tema = Tema.SISTEMA,
     val coresDoSistema: Boolean = false,
     val ordem: Ordem = Ordem.ATUALIZACAO,
@@ -120,6 +122,7 @@ class ConfiguracoesRepository(context: Context) {
         val EMAIL_CONTA = stringPreferencesKey("email_conta")
         val EMAIL_PARA = stringPreferencesKey("email_para")
         val EMAIL_SENHA = stringPreferencesKey("email_senha_protegida")
+        val PACOTEVICIO = stringPreferencesKey("pacotevicio_chave_protegida")
         val TEMA = stringPreferencesKey("tema")
         val CORES = booleanPreferencesKey("cores_do_sistema")
         val ORDEM = stringPreferencesKey("ordem")
@@ -156,6 +159,7 @@ class ConfiguracoesRepository(context: Context) {
                 emailConta = p[K.EMAIL_CONTA] ?: "",
                 emailPara = p[K.EMAIL_PARA] ?: "",
                 emailSenhaProtegida = p[K.EMAIL_SENHA] ?: "",
+                pacoteVicioChave = p[K.PACOTEVICIO] ?: "",
                 tema = Tema.entries.firstOrNull { it.name == p[K.TEMA] } ?: Tema.SISTEMA,
                 coresDoSistema = p[K.CORES] ?: false,
                 ordem = Ordem.entries.firstOrNull { it.name == p[K.ORDEM] } ?: Ordem.ATUALIZACAO,
@@ -261,6 +265,11 @@ class ConfiguracoesRepository(context: Context) {
         it[K.EMAIL_PARA] = para
         it[K.EMAIL_SENHA] = senhaProtegida
         it[K.EMAIL_ATIVO] = true
+    }
+
+    /** Chave do PacoteVício já protegida ("" = desconecta). */
+    suspend fun pacoteVicio(protegida: String) = store.edit {
+        if (protegida.isEmpty()) it.remove(K.PACOTEVICIO) else it[K.PACOTEVICIO] = protegida
     }
 
     suspend fun emailAtivo(v: Boolean) = store.edit { it[K.EMAIL_ATIVO] = v }

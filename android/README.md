@@ -6,7 +6,8 @@ Mesmas consultas, mesmas regras e a mesma paleta (roxo #6200EE e verde-água #03
 
 ## O que já faz
 
-- **Correios**: cole o código (ex.: AB123456789BR); a consulta é feita pelo Melhor Rastreio, sem login e sem chave.
+- **Correios**: cole o código (ex.: AB123456789BR). A consulta é feita pelo PacoteVício, com a chave da sua conta
+  (Conectar lojas → Transportadoras → Correios; grátis: 1.000 consultas/mês, cada código no máximo de hora em hora).
 - **Shopee (SPX Brasil)**: cole o código (ex.: BR123456789012A) e veja o histórico completo.
 - **Samsung**: cole o link "Acompanhe seu pedido" do e-mail da loja. Dá também para usar
   **Compartilhar → Rastrear encomenda** direto do app de e-mail.

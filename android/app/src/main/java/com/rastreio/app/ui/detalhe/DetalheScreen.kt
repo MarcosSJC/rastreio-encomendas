@@ -44,6 +44,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.rastreio.app.data.fontes.Correios
+import com.rastreio.app.modelo.Lojas
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -246,6 +248,12 @@ fun DetalheConteudo(
                 }
                 itemsIndexed(eventos, key = { _, e -> e.id }) { i, e ->
                     ItemDoHistorico(e, primeiro = i == 0, ultimo = i == eventos.lastIndex, entregue = p.entregue)
+                }
+                if (p.transportadora == Lojas.CORREIOS) {
+                    // Crédito exigido pelo plano grátis do PacoteVício, abaixo do histórico (como no PC).
+                    item(key = "credito-correios") {
+                        TextButton(onClick = { aoAbrirLink(Correios.PAGINA_CREDITO) }) { Text("Rastreio dos Correios por PacoteVício ↗") }
+                    }
                 }
             }
         }

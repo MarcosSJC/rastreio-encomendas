@@ -153,8 +153,8 @@ object ShopeeConta {
             }
 
             val info = caminho(data, "pc_processing_info")
-            val entregue = segundos(info?.let { caminho(it, "delivery_time") }) != null ||
-                segundos(info?.let { caminho(it, "complete_time") }) != null ||
+            val entregue = jaFoi(segundos(info?.let { caminho(it, "delivery_time") }), eventos) ||
+                jaFoi(segundos(info?.let { caminho(it, "complete_time") }), eventos) ||
                 (eventos.isNotEmpty() && Regex("(?<!não )\\bentregue\\b|cancelad|devolvid", RegexOption.IGNORE_CASE)
                     .containsMatchIn(eventos[0].descricao))
             val criado = segundos(info?.let { caminho(it, "create_time") })
@@ -166,6 +166,13 @@ object ShopeeConta {
         }
         return null
     }
+
+    /**
+     * A hora de entrega/conclusão do pedido vale só se já passou e nada andou depois dela: em 14/12/2026 um pedido
+     * "em separação no centro logístico" veio com ela preenchida e o app o deu como entregue.
+     */
+    internal fun jaFoi(hora: Long?, eventos: List<Evento>, agora: Long = System.currentTimeMillis()): Boolean =
+        hora != null && hora <= agora && (eventos.isEmpty() || eventos[0].quando <= hora + 3_600_000L)
 
     /** Segundos desde 1970 → milissegundos (só datas de verdade). */
     private fun segundos(e: JsonElement?): Long? =

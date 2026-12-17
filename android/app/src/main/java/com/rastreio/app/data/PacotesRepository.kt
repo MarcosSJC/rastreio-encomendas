@@ -231,6 +231,13 @@ class PacotesRepository(
 
     /** Consulta a loja/transportadora e salva (o ConsultarAsync do PC). Devolve o pacote salvo. */
     private suspend fun consultar(p: PacoteEntity): PacoteEntity {
+        if (p.transportadora == Lojas.CORREIOS) {
+            // Consultas contadas (PacoteVício): entregue não consulta mais, e cada código no máximo de hora em hora
+            // (contando a leitura do PC, que chega pela conta). Sem chave não houve consulta: tenta de novo.
+            if (p.finalizado) return p
+            val ultima = p.consultadoEm
+            if (ultima != null && p.erro != Correios.SEM_CHAVE && agora() - ultima in 0 until Correios.INTERVALO) return p
+        }
         var n = p
         var eventos: List<Evento>? = null
         try {
@@ -262,14 +269,17 @@ class PacotesRepository(
                     )
                 }
                 p.transportadora == Lojas.CORREIOS -> {
-                    val lista = Correios.consultar(p.codigo)
+                    val chave = Cofre.abrir(config.atual().pacoteVicioChave)
+                    if (chave.isEmpty()) throw ConsultaException(Correios.SEM_CHAVE)
+                    val r = Correios.consultar(chave, p.codigo)
+                    val lista = r.eventos
                     if (lista.isEmpty()) {
                         n = n.copy(erro = "Ainda sem informação nos Correios.", consultadoEm = agora())
                         dao.atualizar(n)
                         return n
                     }
                     eventos = lista
-                    n = n.copy(finalizado = Correios.entregue(lista.first().descricao))
+                    n = n.copy(finalizado = r.entregue)
                 }
                 else -> eventos = Shopee.consultar(p.codigo)
             }
@@ -280,7 +290,10 @@ class PacotesRepository(
         } catch (_: InterruptedIOException) {
             n = n.copy(erro = "A ${p.transportadora} não respondeu — tento de novo depois.")
         } catch (_: IOException) {
-            n = n.copy(erro = "Sem conexão com a ${p.transportadora} — tento de novo depois.")
+            n = n.copy(
+                erro = if (p.transportadora == Lojas.CORREIOS) "Sem resposta do PacoteVício — tento de novo depois."
+                else "Sem conexão com a ${p.transportadora} — tento de novo depois.",
+            )
         } catch (e: ConsultaException) {
             n = n.copy(erro = e.message)
         } catch (_: Exception) {
